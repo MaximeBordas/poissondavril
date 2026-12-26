@@ -8,4 +8,5 @@ maquette/site/
 node_modules/
 cloud/base.js
 !cloud/package.json
+!firebase.json
 !cloud/package-lock.json
