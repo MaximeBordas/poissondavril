@@ -1,0 +1,22 @@
+# À chaque envoi sur main, le dossier docs/ est publié sur https://creche-poissondavril.web.app
+name: Publier sur Firebase
+on:
+  push:
+    branches: [main]
+    paths: [docs/**, firebase.json, .firebaserc, .github/workflows/firebase.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency: firebase
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Aucune clé secrète : Google reconnaît ce dépôt, sur la branche main seulement (cloud/relier-github.sh)
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/694748301858/locations/global/workloadIdentityPools/github/providers/poissondavril
+          service_account: publication-site@poissonavril.iam.gserviceaccount.com
+      - run: npx --yes firebase-tools@14 deploy --only hosting --project poissonavril --non-interactive

@@ -17,7 +17,9 @@ const mdpFaible=m=>[...m].length<12?'Le mot de passe doit avoir au moins 12 cara
 const DITS={'auth/invalid-credential':'Le prénom ou le mot de passe est incorrect.','auth/invalid-email':'Le prénom ou le mot de passe est incorrect.','auth/user-not-found':'Le prénom ou le mot de passe est incorrect.','auth/wrong-password':'Le prénom ou le mot de passe est incorrect.','auth/user-disabled':'Ce compte n’est plus actif.','auth/too-many-requests':'Trop d’essais. Attendez quelques minutes.','auth/network-request-failed':'Pas de connexion à Internet.','auth/email-already-in-use':'Ce nom a déjà servi. Ajoutez l’initiale du nom de famille, ou réactivez l’ancien compte.','permission-denied':'Vous n’avez pas ce droit.','resource-exhausted':'La limite gratuite du jour est atteinte. L’application remarchera demain.','unavailable':'Le serveur ne répond pas. Vérifiez la connexion à Internet.'};
 const dire=e=>DITS[e?.code]||e?.dit||'Une erreur est survenue. Recommencez.';
 
-if(!CFG){if(PAGE==='connexion'){$('f').hidden=true;$('aide').hidden=true;$('bonjour').textContent='Bientôt en ligne';$('intro').textContent='L’application n’est pas encore ouverte à cette adresse.'}else location.replace('./')}
+/* L'ancienne adresse renvoie vers la nouvelle */
+if(location.hostname==='maximebordas.github.io')location.replace('https://creche-poissondavril.web.app/'+location.pathname.split('/').pop());
+else if(!CFG){if(PAGE==='connexion'){$('f').hidden=true;$('aide').hidden=true;$('bonjour').textContent='Bientôt en ligne';$('intro').textContent='L’application n’est pas encore ouverte à cette adresse.'}else location.replace('./')}
 else demarrer();
 
 function demarrer(){
