@@ -83,7 +83,7 @@ function application(){
  const url=async id=>{const s=await delai(getDocFromServer(fdoc(fs,'fichiers',id))),d=s.data();if(!d||!TYPES.includes(d.type))throw{code:'invalid_argument'};
   const M=await Promise.all(Array.from({length:d.n},(_,i)=>delai(getDocFromServer(fdoc(fs,'fichiers',id,'morceaux',String(i))),60000)));return URL.createObjectURL(new Blob(M.map(m=>m.data().o.toUint8Array()),{type:d.type}))};
 
- window.LOCAL={nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:()=>tracer('données exportées'),url,comptes:moi.role==='direction'?panneau:null};
+ window.LOCAL={nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:t=>tracer(t||'données exportées'),url,comptes:moi.role==='direction'?panneau:null};
  const ns={db:{doc,collection:col},user:{canEdit:async()=>moi.role==='direction',isOwner:async()=>moi.role==='direction'},assets:cuisine?null:assets,
   downloads:{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}};
  window.claude={use:async n=>ns[n]||null};
