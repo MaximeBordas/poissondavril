@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="robots" content="noindex"><script>if(sessionStorage.getItem("maquette")!=="3baadf6652d9b9474be24bfc2b414d362e9c8a3d4953f07a17313a40f58ad0a8"){document.documentElement.hidden=true;location.replace("./")}</script>
+<title>Maquette Poisson d’Avril</title><link rel="icon" href="icone.png">
+<meta name="description" content="Maquette d’une application de transmissions pour une crèche, avec des enfants inventés.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Polices et bibliothèques servies avec la page : aucun appel à un service tiers */
+@font-face{font-family:Nunito;font-weight:400 600;src:url(lib/n400.woff2)}@font-face{font-family:Nunito;font-weight:700;src:url(lib/n700.woff2)}@font-face{font-family:Nunito;font-weight:800;src:url(lib/n800.woff2)}@font-face{font-family:"Baloo 2";font-weight:600 700;src:url(lib/b700.woff2)}
+/* Poisson d’Avril : tons de papier doux et peu saturés ; beurre, sauge, bleu brume pour les sections (repères jaune, vert, bleu des feuilles), pêche pour la direction */
+:root{color-scheme:light dark;--bg:light-dark(#fafaf6,#1c262b);--ink:light-dark(#2f3f47,#edf0ea);--mut:light-dark(#566469,#b4c0c2);--card:light-dark(#fff,#253239);--line:light-dark(#dbe1dc,#3b4a51);--bord:light-dark(#74868c,#8b9da3);--foc:light-dark(#2f5f9e,#f1e0ad);--soft:light-dark(#edf2ec,#2e3d44);--red:light-dark(#a13a3f,#f0aaa6);--redbg:light-dark(#f8eae6,#4a2e30);--sec:#f1e0ad;--on:#2f3f47;--sel:light-dark(#3d6b70,#b5d6d3);--onsel:light-dark(#fff,#1c2b2e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip}
+body[data-s=Matelots]{--sec:#c3ddcb}body[data-s=Pirates]{--sec:#c0d6e6}body[data-s=Cuisine]{--sec:#d9d2e6}body[data-s=Direction]{--sec:#efcfc1}
+h1,h2,h3{font-family:"Baloo 2",Nunito,sans-serif;line-height:1.1;margin:0}h1{font-size:clamp(26px,5vw,38px)}h2{font-size:24px}h3{font-size:19px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;min-width:44px;border:1.5px solid var(--bord);background:var(--card);border-radius:12px;padding:8px 14px;font-weight:700}
+button:hover{border-color:var(--ink)}:focus-visible{outline:3px solid var(--foc);outline-offset:2px}#top :focus-visible,#dh :focus-visible,.sum :focus-visible,.stat :focus-visible{outline-color:#2f3f47}h2:focus,dialog:focus{outline:0}.saut{position:absolute;left:8px;top:-80px;background:#2f3f47;color:#fff;padding:12px 16px;border-radius:0 0 12px 12px;z-index:9}.saut:focus{top:0}@media(forced-colors:active){[aria-pressed=true],[aria-current]{outline:3px solid Highlight}}
+button.main{background:var(--sel);color:var(--onsel);border-color:var(--sel)}button.danger{color:var(--red)}
+input,select,textarea{width:100%;min-height:44px;border:1.5px solid var(--bord);border-radius:12px;background:var(--card);padding:8px 12px}[aria-invalid=true]{border:3px solid var(--red)}::placeholder{color:var(--mut);opacity:1}a{color:inherit}a.btn{display:inline-flex;align-items:center;min-height:44px;border:1.5px solid var(--bord);border-radius:12px;padding:8px 14px;font-weight:700}
+textarea{min-height:84px;resize:vertical;field-sizing:content}
+label{font-weight:700;display:block}p{margin:0}.mut{color:var(--mut)}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wrap{max-width:1240px;margin:auto;padding-inline:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body data-s="Moussaillons"><a class="saut" href="#contenu">Aller au contenu</a>
+<style>
+#top{background:var(--sec);color:var(--on);padding:0 0 12px;position:relative}
+#top nav{background:light-dark(#fafaf6,#1c262b);padding:10px max(16px,calc((100vw - 1240px)/2 + 16px))}#top #tabs button{background:var(--c);color:var(--on);border:3px solid transparent}#top #tabs button:hover{border-color:#3d6b7088}#top #tabs button[aria-current]{border-color:light-dark(#3d6b70,#fff);font-weight:800;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}#top #tabs :focus-visible{outline-color:var(--foc)}
+/* Prénoms : rose framboise = fille, bleu = garçon, toujours avec la lettre F ou G */
+.nm{display:inline-flex;align-items:center;gap:8px;max-width:100%;background:#f3f4f0;color:#46555b;border:1.5px solid #74868c;border-radius:999px;padding:3px 12px 3px 4px;font-weight:700;line-height:1.2;overflow-wrap:anywhere;text-align:start}.nm>span:first-child{padding-left:5px}.nm.F{background:#f8e8ec;color:#7d3d56;border-color:#a4567a}.nm.G{background:#e7eef5;color:#345675;border-color:#4c7397}.nm small{font-weight:600;font-size:.86em}
+.nm b,.cle b{flex:none;display:inline-grid;place-items:center;width:1.55em;height:1.55em;border-radius:50%;background:#74868c;color:#fff;font:800 .82em/1 Nunito,sans-serif}.nm.F b{background:#a4567a}.nm.G b{background:#4c7397}
+.sc{display:inline-block;background:var(--c);color:#2f3f47;border-radius:8px;padding:2px 9px;font-weight:700;font-size:14px}h2.sc{display:block;font-size:22px;padding:8px 14px;border-radius:12px}
+.cle{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#demo{margin:0;background:#3d6b70;color:#fff;padding:8px max(16px,calc((100vw - 1240px)/2 + 16px));font-size:15px}#barre{background:var(--bg);color:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px max(16px,calc((100vw - 1240px)/2 + 16px)) 0}#outils{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-left:auto}#outils label{display:flex;align-items:center;gap:8px;white-space:nowrap}#outils select{width:auto;max-width:170px;font-weight:700}#top #outils button{background:var(--card);color:var(--ink);border-color:var(--bord)}#barre :focus-visible{outline-color:var(--foc)}@media(max-width:600px){#barre{gap:8px}#outils{display:contents}#outils label{order:3;width:100%}#outils select{flex:1;max-width:none}#outils button{margin-left:auto;padding:8px 10px;font-size:15px}#barre #marque{font-size:20px;gap:8px}#barre #marque svg{width:44px;height:32px}}
+#marque{display:flex;align-items:center;gap:12px;font:700 24px/1 "Baloo 2",Nunito,sans-serif}#marque svg{width:58px;height:40px;transform:rotate(-6deg)}
+.qui{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.qui>b{margin-right:4px}.qui button{border-radius:999px}.par{color:var(--mut);font-size:14px}
+#mer{display:block;width:100%;height:34px;margin-bottom:-6px}#mer path{fill:var(--sec)}#mer path:first-child{opacity:.45}
+#mascotte{font-size:clamp(46px,8vw,68px);line-height:1}.nom{display:flex;gap:14px;align-items:center}
+.em svg{width:1.2em;height:1.2em;vertical-align:-.24em;display:inline-block}.big .em svg{width:42px;height:42px}#tabs .em svg{width:28px;height:28px}.tl .e svg{width:32px;height:32px}.mx i svg{width:28px;height:28px}#mascotte svg{width:1em;height:1em;display:block}
+#top button{background:#ffffffa8;border-color:transparent;color:var(--on)}#top button[aria-current]{background:var(--on);color:#fff}
+#tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin-bottom:16px}#tabs button{padding:6px 1px;font-size:clamp(13px,2.6vw,16px);letter-spacing:-.01em}
+#tabs button>span:first-child{display:block;font-size:22px;line-height:1.2}
+.head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+.date{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.date input{background:#ffffffa8;border-color:transparent;color:var(--on);color-scheme:light;width:auto}
+</style>
+<header id="top"><div id="barre"><p id="marque"><svg viewBox="0 0 64 44" aria-hidden="true"><path d="M44 22 60 8c2-1.500 3 0 2.500 2-2 8-2 16 0 24 .5 2-.5 3.500-2.500 2Z" fill="#e3a78f"/><path d="M44 22l16-14c2-1.500 3 0 2.500 2-1 4-1.500 8-1.500 12Z" fill="#efc3b0"/><path d="M2 23C8 9 20 3 31 4c9 1 15 9 19 18-5 9-11 16-20 17C19 40 8 35 2 23Z" fill="#8fb8c9"/><path d="M2 23C8 9 20 3 31 4c9 1 15 9 19 18Z" fill="#b3d2de"/><path d="M19 6c5 9 5 24-1 32" fill="none" stroke="#fff" stroke-width="2"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M25 14q4 3 0 7M25 24q4 3 0 7M33 11q4 3 0 7M33 21q4 3 0 7M41 17q3 3 0 7"/></g><circle cx="12" cy="19" r="3" fill="#fff"/><circle cx="11.500" cy="19" r="1.600" fill="#2f3f47"/><path d="M5 26q4 3 8 1" stroke="#2f3f47" stroke-width="1.600" fill="none" stroke-linecap="round"/><path d="M23 0l13 2.500-1 6L22 6Z" fill="#f1e0ad" opacity=".92"/></svg><b>Poisson d’Avril</b></p><div id="outils"></div></div><nav id="tabs" aria-label="Sections"></nav><div class="wrap">
+<div class="head"><div class="nom"><div id="mascotte" aria-hidden="true"></div><div><h1 id="titre">Transmissions</h1><p id="sous"></p></div></div>
+<div class="date"><button data-a="jour" data-v="-1" aria-label="Jour précédent">‹</button><input type="date" id="date" aria-label="Date"><button data-a="jour" data-v="1" aria-label="Jour suivant">›</button><button data-a="auj">Aujourd’hui</button></div></div></div></header>
+<svg id="mer" viewBox="0 0 1200 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H1200V20C1150 34 1100 34 1050 22S950 8 900 20 800 34 750 22 650 8 600 20 500 34 450 22 350 8 300 20 200 34 150 22 50 8 0 20Z"/><path d="M0 0H1200V10C1140 24 1100 20 1050 12S940 2 890 12 790 24 740 13 640 2 590 12 490 24 440 13 340 2 290 12 190 24 140 13 50 2 0 12Z"/></svg>
+<style>
+main{padding-block:10px 90px}main>*+*{margin-top:18px}main:focus{outline:0}.menu{background:light-dark(#f0edf5,#34313f);border-radius:16px;padding:14px 16px}.menu h2{font-size:19px}.menu dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:8px 0 0}.menu dt{font-weight:700}.menu dd{margin:0;overflow-wrap:anywhere}
+.sem{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}.sem section{border:1.5px solid var(--line);border-radius:16px;overflow:hidden}.sem section>h3{background:#d9d2e6;color:#2f3f47;padding:10px 14px}.sem section.ce>h3{box-shadow:inset 0 -4px #3d6b70}.sem fieldset{padding:10px 14px 0}.sem legend{float:left;width:100%}.sem legend+*{clear:both}.sem details{padding:6px 14px 14px}.sem summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer;text-decoration:underline}
+.plat{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:8px;text-align:start;padding:6px 10px;min-height:58px}.plat .n{flex:0 0 62px;font-size:14px;color:var(--mut)}.plat .v{flex:1;overflow-wrap:anywhere;line-height:1.25}.plat .pic{display:flex;flex-wrap:wrap;gap:2px}.plat .em svg{width:34px;height:34px}
+.food{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.food button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;font-size:14px;line-height:1.15;min-height:92px}.food .em svg{width:46px;height:46px}.food [aria-pressed=true] .em{background:#fff;border-radius:50%;padding:3px}.choix{position:sticky;top:-16px;background:var(--bg);padding:8px 0;z-index:1;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;min-height:44px;align-items:center;font-weight:700}
+.sem .chips button{padding:6px 11px;font-size:15px}
+.nb{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.nb div{background:var(--c);color:#2f3f47;border-radius:16px;padding:12px 14px;font-weight:600}.nb b{display:block;font:700 38px/1 "Baloo 2",Nunito,sans-serif}
+.ret{margin-top:12px}.bar{display:flex;height:16px;border-radius:8px;overflow:hidden;margin:4px 0;background:var(--soft);gap:2px}.bar i{display:block}
+.sante{background:var(--redbg);border-radius:18px;padding:14px}.sante h3{color:var(--red);margin-bottom:10px}.sante .grp>.big{background:var(--card)}.sum h3{margin-top:14px}.lie{font-size:14px}footer{padding-block:0 100px}
+#info{background:var(--redbg);color:var(--red);padding:12px 16px;border-radius:12px;font-weight:700}#info:empty{display:none}
+.team{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:12px}.team textarea{min-height:44px}
+.grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.big{display:grid;place-items:center;padding:10px 6px;line-height:1.2;background:var(--soft)}.grp>.big{background:light-dark(var(--t,#fff),color-mix(in srgb,var(--t,#253239) 20%,#253239));border-color:light-dark(color-mix(in srgb,var(--t,#dbe1dc) 45%,#6f8288),#8b9da3)}.grp>.big:nth-child(5n+1){--t:#f7edcf}.grp>.big:nth-child(5n+2){--t:#f6e2d9}.grp>.big:nth-child(5n+3){--t:#e6e2ef}.grp>.big:nth-child(5n+4){--t:#dcebe0}.grp>.big:nth-child(5n){--t:#dce8f0}.big span{font-size:30px;line-height:1.25}
+.kids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}
+.kid{border:1.5px solid var(--line);border-radius:16px;background:var(--card);display:flex;flex-direction:column;overflow:hidden}
+.kid{border-top:0}.bande{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--c);margin:-12px -14px 10px;padding:9px 12px}.bande .em svg{width:26px;height:26px}.kid.off .bande{filter:saturate(.45)}.kid.off{opacity:1}
+.kid>button.op{border:0;border-radius:0;text-align:start;padding:12px 14px;flex:1;font-weight:400;display:flex;flex-direction:column;justify-content:flex-start;background:none;width:100%}.kid .st{align-self:flex-start}
+.kid.pres{border-color:light-dark(color-mix(in srgb,var(--sec) 60%,#000),var(--sec))}.kid.pres .st{background:var(--sec);color:var(--on)}
+.st{display:inline-block;border-radius:8px;padding:2px 9px;font-weight:700;font-size:14px;background:var(--soft)}
+.ico{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-weight:700;font-size:15px}
+.tag{display:inline-block;background:var(--redbg);color:var(--red);border-radius:8px;padding:3px 9px;font-weight:700;font-size:14px;margin:6px 6px 0 0}
+.kid .row{padding:0 12px 12px}.kid .row button{flex:1}
+.tl{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}.tl li{display:grid;grid-template-columns:56px 40px minmax(0,1fr) auto;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.tl .h{font-weight:800}.tl .e{font-size:26px}.tl p{overflow-wrap:anywhere}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px;align-items:start}
+.sum{background:var(--sec);color:var(--on);border-radius:18px;padding:18px;font-size:18px}.sum ul{list-style:none;margin:10px 0 0;padding:0}.sum li{display:flex;gap:10px;padding:5px 0;overflow-wrap:anywhere}.sum li span:first-child{flex:none;width:26px}.sum button{color:var(--on);background:#ffffffa8;border-color:transparent;margin-top:12px}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}.stat>button{text-align:start;border:0;padding:16px;color:#2f3f47;border-radius:18px}.stat b{font:700 44px/1 "Baloo 2",Nunito,sans-serif}.stat span{font-weight:600}
+.lst{list-style:none;padding:0;margin:8px 0 0;border-top:1px solid var(--line)}.lst li{border-bottom:1px solid var(--line);padding:10px 0;display:flex;gap:12px;align-items:center;justify-content:space-between}
+</style>
+<main class="wrap" id="contenu" tabindex="-1"><div id="info" role="alert"></div><div id="vue"><p>Chargement des transmissions…</p></div></main>
+<footer class="wrap"><div class="row"><button data-a="confid">🔒 Confidentialité et accessibilité</button><button data-a="masquer">🐙 Masquer l’écran</button><span class="mut">Version 7</span></div></footer>
+<style>
+dialog{border:0;border-radius:20px;padding:0;width:min(720px,calc(100vw - 16px));max-height:calc(100dvh - 24px);background:var(--bg);color:var(--ink);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#0009}
+#vh{padding:14px 18px;display:flex;justify-content:space-between;gap:10px}#vb{padding:0 18px 18px;overflow:auto}#vb img{max-width:100%}#cf{padding:22px}#cf>*+*{margin-top:14px}#cd{width:min(440px,calc(100vw - 16px))}#cd::backdrop{background:var(--bg)}.pastille{display:inline-block;background:#a13a3f;color:#fff;border-radius:999px;padding:0 8px;font-size:14px;font-weight:800;margin-left:5px;text-decoration:none}
+.al{list-style:none;padding:0;margin:0;display:grid;gap:10px}.al li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1.5px solid var(--bord);border-radius:14px;padding:12px 14px;background:var(--card)}.al li.g{background:var(--redbg);border:2px solid var(--red)}.al li>span:first-child{flex:1 1 260px;overflow-wrap:anywhere}.al b.t{font-size:18px}
+#voile::backdrop{background:var(--sec)}#dh{background:var(--sec);color:var(--on);padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:10px}#dh button{background:#ffffffa8;color:var(--on);border-color:transparent}
+#db{padding:16px 18px;overflow:auto;flex:1}.chips [aria-pressed=true] svg{filter:drop-shadow(0 0 1px var(--onsel)) drop-shadow(0 0 1px var(--onsel))}#db>*+*{margin-top:16px}#df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+fieldset{border:0;padding:0;margin:0}legend{font-weight:800;padding:0;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{display:flex;align-items:center;gap:7px}.chips i{font-style:normal;font-size:24px;line-height:1}
+button[aria-pressed=true]{background:var(--sel);color:var(--onsel);border-color:var(--sel)}
+.num{display:flex;gap:8px;max-width:260px}.num input{text-align:center;font-weight:800;font-size:20px}.num button{flex:0 0 54px;font-size:22px}
+.mx{width:100%;border-collapse:collapse}.mx th{font-size:14px;padding:4px;text-align:center}.mx td{padding:4px 3px;border-top:1px solid var(--line);text-align:center}.mx td:first-child,.mx th:first-child{text-align:start;font-weight:700}.mx td button{width:100%;padding:4px 2px;min-height:52px;font-size:13px;line-height:1.15}.mx td i{display:block;font-style:normal;font-size:22px}
+.wk{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center}.warn{background:var(--redbg);color:var(--red);border-radius:12px;padding:10px 14px;font-weight:700}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--sel);color:var(--onsel);border-radius:14px;padding:8px 10px 8px 18px;display:flex;gap:14px;align-items:center;font-weight:700;width:max-content;max-width:calc(100vw - 32px);z-index:5}#toast[hidden]{display:none}#toast button{background:none;color:inherit;text-decoration:underline;border:0}
+@media(max-width:600px){#tabs{gap:5px;grid-auto-flow:row;grid-template-columns:repeat(6,minmax(0,1fr))}#tabs button:only-child{grid-column:1/-1}#tabs button:not(:only-child){grid-column:span 2}#tabs button:nth-child(n+4){grid-column:span 3}#tabs button{letter-spacing:-.04em}.date{width:100%}.date button{padding:8px 10px}.date input{padding:8px;flex:1 1 124px}.team{grid-template-columns:minmax(0,1fr)}.tl li{grid-template-columns:50px 32px minmax(0,1fr) auto}.tl button{padding:8px 10px}}
+.enc{border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;background:var(--card)}.enc>*+*{margin-top:10px}.enc h2{font-size:19px}.enc>.row{justify-content:space-between}.num output{flex:0 0 48px;display:grid;place-items:center;font-weight:800;font-size:22px}.prev{max-width:560px}.prev th,.prev td{font-size:16px;padding:9px 4px}
+</style>
+<dialog id="dlg" aria-labelledby="dt"><div id="dh"><h2 id="dt"></h2><button data-a="fermer" aria-label="Fermer">✕</button></div><div id="db"></div><div id="df"></div></dialog>
+<dialog id="vf" aria-labelledby="vt"><div id="vh"><h2 id="vt"></h2><button data-a="fermerVoir">Fermer</button></div><div id="vb"></div></dialog>
+<dialog id="cd" aria-labelledby="ct"><form id="cf" autocomplete="off" novalidate></form></dialog>
+<dialog id="voile" aria-labelledby="vlt"><div style="padding:32px;text-align:center"><h2 id="vlt">Écran masqué</h2><p style="margin:12px 0 20px">Les informations des enfants sont cachées. Rien n’est perdu.</p><p id="va" role="status" style="font-weight:700;margin-bottom:16px"></p><button class="main" data-a="reprendre">Reprendre</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="lib/jspdf.js" defer></script>
+<script src="lib/autotable.js" defer></script>
+<script src="lib/icones.js" defer></script>
+<script src="demo.js" defer></script>
+<script src="app.js" defer></script>
+</body></html>

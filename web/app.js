@@ -213,7 +213,7 @@ const equipe=()=>[...new Set([...(reg.noms||[]),...Object.values(feuilles).flatM
 const optsQui=()=>`<option value="">Choisir…</option>${equipe().map(n=>`<option value="${esc(n)}" ${n===qui?'selected':''}>${esc(n)}</option>`).join('')}`;
 /* Barre du haut : qui note, et déconnexion à droite */
 let outilsHTML='';
-const outils=()=>{const x=(LOC?.role==='cuisine'?'':`<label>Qui note ?<select id="quiSel">${optsQui()}<option value="+">Autre prénom…</option></select></label>`)+(LOC?`<button data-a="sortir">🚪 Se déconnecter</button>`:'');if(x!==outilsHTML){outilsHTML=x;$('outils').innerHTML=x;deco($('outils'))}else if($('quiSel'))$('quiSel').value=qui};
+const outils=()=>{const x=(LOC?.role==='cuisine'?'':`<label>Qui note ?<select id="quiSel">${optsQui()}<option value="+">Autre prénom…</option></select></label>`)+(LOC||DEMO?.sortir?`<button data-a="sortir">🚪 Se déconnecter</button>`:'');if(x!==outilsHTML){outilsHTML=x;$('outils').innerHTML=x;deco($('outils'))}else if($('quiSel'))$('quiSel').value=qui};
 const quiForm=cb=>{F={m:'qui',cb};ouvrir('Qui note ?',`<p>Choisissez votre prénom. Il sera gardé avec chaque note.</p>${equipe().length?`<label>Prénom<select id="q_s">${optsQui()}</select></label>`:''}<label>${equipe().length?'Ou un autre prénom':'Votre prénom'}<input id="q_n" maxlength="40" autocomplete="off"></label>`,'<button data-a="fermer">Annuler</button><button class="main" data-a="okQui">Continuer</button>')};
 const avecQui=cb=>qui?cb():quiForm(cb);
 const choisirQui=n=>{qui=n;if(!HS(S.sec)&&!Object.values(feuilles[S.sec]?.eq||{}).includes(n))patchF({eq:{[cleA(n)]:n}}).catch(()=>{});const f=F;if(f?.m==='qui'){f.cb?.();if(F===f)fermer()}else rendre(true)};
@@ -385,7 +385,7 @@ const A={
  jour:v=>{let d=S.date;do d=plus(d,+v);while(ouvert(d));aller(d)},auj:()=>aller(auj()),
  kid:v=>{S.kid=v;rendre(true);scrollTo(0,0);titre()},retour:()=>{const v=S.kid;S.kid=null;rendre(true);document.querySelector(`[data-a=kid][data-v="${CSS.escape(v)}"]`)?.focus()},voir:v=>{S.sec=kid(v).section;S.kid=v;rendre(true);scrollTo(0,0);titre()},
  dir:v=>{S.dir=v;rendre(true)},
- sortir:()=>LOC.sortir(),okQui:()=>{const n=$('q_n').value.trim()||$('q_s')?.value;if(!n)return bloc('Choisissez un prénom ou écrivez le vôtre.','q_n');choisirQui(n)},
+ sortir:()=>(LOC||DEMO).sortir(),okQui:()=>{const n=$('q_n').value.trim()||$('q_s')?.value;if(!n)return bloc('Choisissez un prénom ou écrivez le vôtre.','q_n');choisirQui(n)},
  arrive:v=>avecQui(()=>A.arrive2(v)),arrive2:async v=>{S.kid=v;patchJ(v,{ar:now(),arq:qui,abs:null}).catch(()=>{});rendre(true);scrollTo(0,0);form('matin')},
  absent:v=>avecQui(()=>A.absent2(v)),absent2:v=>patchJ(v,{abs:'Absent'}).then(()=>toast('Noté absent',()=>patchJ(v,{abs:null}))),
  present:v=>patchJ(v,{abs:null}),

@@ -19,6 +19,9 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o P
 python3 maquette/generer.py
 ```
 
+Le site demande un nom et un mot de passe. Pour les changer : `python3 maquette/generer.py --mot-de-passe`.
+Cette connexion écarte les visiteurs, mais GitHub Pages ne vérifie rien et ce code est public : n’y mettre que des données inventées.
+
 ## Ne jamais mettre ici
 
 Aucune donnée réelle : ni liste d’enfants, ni export, ni sauvegarde, ni ordonnance, ni mot de passe.
