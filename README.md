@@ -5,7 +5,8 @@ Application de transmissions pour une crèche : repas, siestes, changes, santé,
 - `web/` : l’application. `web/local.js` la relie aux données gardées sur l’ordinateur de la crèche.
 - Fichiers `.go` : le programme Windows (serveur local, comptes, sauvegardes).
 - `maquette/` : une démonstration avec des enfants inventés, non publiée.
-- `docs/` : la page d’attente affichée par GitHub Pages.
+- `cloud/` : la version en ligne (Firebase) et ses règles d’accès.
+- `docs/` : le site publié par GitHub Pages, fabriqué par `cloud/`. Ne pas le modifier à la main.
 
 ## Fabriquer le programme Windows
 
@@ -17,9 +18,20 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o P
 
 Un relais installé sur le même ordinateur (`tailscale funnel --bg localhost:8080`, par exemple) transmet les visites. L’accès est fermé par défaut : la direction écrit l’adresse publique dans la page des comptes. Le relais doit garder l’en-tête `Host` et envoyer `X-Forwarded-For` et `X-Forwarded-Proto`. Voir `internet.go`.
 
-## Mettre l’application en ligne
+## Version en ligne, sans ordinateur allumé
 
-GitHub Pages ne peut pas la faire fonctionner : il faut un hébergeur qui lance un programme (`Dockerfile` fourni).
+Le site est servi par GitHub Pages ; les comptes et les données sont chez Firebase (offre gratuite Spark).
+
+1. Firebase : créer un projet, activer Authentication (e-mail et mot de passe), y ajouter l’utilisateur `direction@creche.invalid`, puis créer la base Firestore en Europe (`europe-west9`, Paris).
+2. Coller `cloud/firestore.rules` dans Firestore, onglet Règles. Ce sont ces règles qui protègent les données.
+3. Copier la configuration de l’application web dans `cloud/config.js`. Elle est publique par nature.
+4. `cd cloud && npm install && npm run build`, puis envoyer `docs/`.
+
+Créer l’utilisateur `direction` avant de publier les règles. Mot de passe de la direction perdu : supprimer cet utilisateur dans Firebase et le recréer. Il n’y a pas de sauvegarde automatique : exporter le JSON chaque semaine.
+
+## Autre possibilité : un serveur (Dockerfile)
+
+Pour un hébergeur qui lance un programme, le `Dockerfile` est fourni.
 
 1. Un disque permanent monté sur `/donnees`. Sans lui, tout est perdu à chaque redémarrage.
 2. Le secret `POISSON_CODE` : 16 caractères au minimum. Il est demandé pour créer le premier compte, remettre une sauvegarde ou refaire le mot de passe de la direction.

@@ -5,3 +5,7 @@
 *.json
 donnees/
 maquette/site/
+node_modules/
+cloud/base.js
+!cloud/package.json
+!cloud/package-lock.json

@@ -1,0 +1,36 @@
+"""Fabrique docs/ (le site en ligne) à partir de web/ et de cloud/. Lancé par « npm run build » dans cloud/."""
+import re, shutil
+from pathlib import Path
+
+C = Path(__file__).resolve().parent
+W, D = C.parent / "web", C.parent / "docs"
+shutil.rmtree(D, ignore_errors=True)
+shutil.copytree(W / "lib", D / "lib")
+for f in (W / "app.js", W / "icone.png", W / "pages.css", C / "base.js", C / "config.js"):
+    shutil.copy(f, D)
+(D / ".nojekyll").touch()
+
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; "
+       "connect-src 'self' https://*.googleapis.com; base-uri 'none'; form-action 'self'")
+TETE = f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{CSP}"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">'
+SCRIPTS = '<script src="config.js"></script><script src="base.js"></script>'
+
+
+def page(source, nom, sortie, *changes):
+    h = source.read_text("utf-8")
+    for motif, par in ((r"<html ", f'<html data-enligne data-page="{nom}" '), (r'<meta charset="utf-8">', TETE), *changes):
+        h, n = re.subn(motif, lambda m: par, h, count=1, flags=re.S)
+        if n != 1:
+            raise SystemExit(f"introuvable dans {source.name} : {motif}")
+    (D / sortie).write_text(h, "utf-8")
+
+
+page(W / "index.html", "app", "app.html",
+     (r'<meta name="claude:search".*?">\n', ""),
+     (r'<script src="lib/jspdf\.js".*<script src="app\.js" defer></script>', SCRIPTS))
+page(W / "connexion.html", "connexion", "index.html",
+     (r"<h1>Bonjour !</h1><p>", '<h1 id="bonjour">Bonjour !</h1><p id="intro">'),
+     (r'<p class="mut" id="eq">.*?</details>', '<p class="mut" id="aide">Mot de passe oublié ? La direction peut vous créer un nouveau compte.</p>'),
+     (r'<script src="pages\.js"></script>', SCRIPTS))
+page(C / "comptes.html", "comptes", "comptes.html", (r"<!--marque-->", re.search(r'<p class="marque">.*?</p>', (W / "connexion.html").read_text("utf-8"), re.S)[0]),
+     (r"<!--scripts-->", SCRIPTS))

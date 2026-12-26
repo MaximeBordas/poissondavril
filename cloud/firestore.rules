@@ -1,0 +1,59 @@
+rules_version = '2';
+// Droits de Poisson d'Avril en ligne. À coller dans Firebase > Firestore Database > Règles.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function moi() { return get(/databases/$(db)/documents/comptes/$(request.auth.uid)).data; }
+    function role(r) { return request.auth != null && moi().actif == true && moi().role in r; }
+    function direction() { return role(['direction']); }
+    function equipe() { return role(['direction', 'equipe']); }
+    function tous() { return role(['direction', 'equipe', 'cuisine']); }
+    // Premier compte, créé à la main dans Firebase > Authentication
+    function fondateur() { return request.auth != null && request.auth.token.email == 'direction@creche.invalid'; }
+    function compteOK() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nom', 'role', 'partage', 'actif']) && d.nom is string && d.nom.size() > 0 && d.nom.size() <= 60
+        && d.role in ['direction', 'equipe', 'cuisine'] && d.actif is bool && d.partage is bool;
+    }
+    function sansVu() { return !('vu' in request.resource.data); }
+    function vuIntact() { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['vu']); }
+
+    match /comptes/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || direction());
+      allow list: if direction();
+      allow create: if compteOK() && (direction() || (fondateur() && uid == request.auth.uid && request.resource.data.role == 'direction'));
+      allow update: if compteOK() && direction() && uid != request.auth.uid;
+    }
+    match /journal/{id} {
+      allow read: if direction();
+      allow create: if tous() && request.resource.data.keys().hasOnly(['quand', 'qui', 'quoi']) && request.resource.data.quand == request.time
+        && request.resource.data.qui == moi().nom && request.resource.data.quoi is string && request.resource.data.quoi.size() < 200;
+    }
+    match /enfants/{id} { allow read: if equipe(); allow write: if direction(); }
+    match /reglages/{id} { allow read: if equipe(); allow write: if direction(); }
+    match /pieces/{id} {
+      allow read: if equipe();
+      allow create: if direction() || (equipe() && request.resource.data.type == 'ord');
+      allow update, delete: if direction();
+    }
+    match /fichiers/{id} {
+      allow read, create: if equipe();
+      allow delete: if direction();
+      match /morceaux/{n} { allow read, create: if equipe(); allow delete: if direction(); }
+    }
+    match /menus/{jour} {
+      allow read: if tous();
+      allow create, update: if role(['direction', 'cuisine']);
+      allow delete: if direction();
+    }
+    match /mois/{m}/jours/{id} {
+      allow read: if equipe();
+      allow create: if direction() || (equipe() && sansVu());
+      allow update: if direction() || (equipe() && vuIntact());
+      allow delete: if direction();
+    }
+    match /mois/{m}/feuilles/{id} { allow read, create, update: if equipe(); allow delete: if direction(); }
+    // Copies réduites pour la cuisine : ni santé, ni PAI détaillé
+    match /enfants_cuisine/{id} { allow read: if tous(); allow write: if direction(); }
+    match /mois/{m}/cuisine/{id} { allow read: if tous(); allow create, update: if equipe(); allow delete: if direction(); }
+  }
+}
