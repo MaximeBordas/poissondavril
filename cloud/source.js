@@ -10,6 +10,9 @@ const DOMAINE='@creche.invalid';
 /* « Léa B. » devient lea-b@creche.invalid : une étiquette de connexion, jamais une vraie adresse */
 const adresse=n=>n.trim().replace(/@creche\.invalid$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+DOMAINE;
 const montrer=(t,id='e')=>{const e=$(id);e.textContent=t;e.hidden=!t;if(t)e.scrollIntoView({block:'center'})};
+/* Bouton « Afficher » posé dans la case, hors du <label> pour que le nom du champ reste « Mot de passe » */
+const cacher=(i,c)=>{i.type=c?'password':'text';const b=i.voir;if(b){b.textContent=c?'Afficher':'Masquer';b.setAttribute('aria-label',(c?'Afficher':'Masquer')+' le mot de passe')}};
+const afficheur=i=>{const l=i.closest('label'),w=document.createElement('div'),b=document.createElement('button');w.style.cssText='position:relative';l.before(w);w.append(l,b);b.type='button';b.className='voir';b.style.cssText='position:absolute;right:4px;bottom:4px;min-height:38px;padding:4px 12px;border:0;background:none;text-decoration:underline';i.style.paddingRight='104px';i.voir=b;cacher(i,true);b.onclick=()=>{cacher(i,i.type==='text');i.focus()}};
 const mdpFaible=m=>[...m].length<12?'Le mot de passe doit avoir au moins 12 caractères.':new Set(m.toLowerCase()).size<4||/^(motdepasse|password|poisson)/i.test(m)?'Ce mot de passe est trop facile à deviner.':'';
 const DITS={'auth/invalid-credential':'Le prénom ou le mot de passe est incorrect.','auth/invalid-email':'Le prénom ou le mot de passe est incorrect.','auth/user-not-found':'Le prénom ou le mot de passe est incorrect.','auth/wrong-password':'Le prénom ou le mot de passe est incorrect.','auth/user-disabled':'Ce compte n’est plus actif.','auth/too-many-requests':'Trop d’essais. Attendez quelques minutes.','auth/network-request-failed':'Pas de connexion à Internet.','auth/email-already-in-use':'Ce nom a déjà servi. Ajoutez l’initiale du nom de famille, ou réactivez l’ancien compte.','permission-denied':'Vous n’avez pas ce droit.','resource-exhausted':'La limite gratuite du jour est atteinte. L’application remarchera demain.','unavailable':'Le serveur ne répond pas. Vérifiez la connexion à Internet.'};
 const dire=e=>DITS[e?.code]||e?.dit||'Une erreur est survenue. Recommencez.';
@@ -31,8 +34,9 @@ const sortir=async()=>{await signOut(auth).catch(()=>{});location.replace('./')}
 const verif=async m=>{try{await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,m));return true}catch(e){if(/invalid-credential|wrong-password|too-many|missing-password/.test(e.code))return false;throw e}};
 
 if(PAGE==='connexion'){
+ afficheur($('mdp'));
  const stop=onAuthStateChanged(auth,async u=>{stop();if(u)try{await profil(u);location.replace('app.html')}catch{await signOut(auth)}});
- $('f').addEventListener('submit',async ev=>{ev.preventDefault();const b=$('f').querySelector('button');if(b.disabled)return;b.disabled=true;montrer('');
+ $('f').addEventListener('submit',async ev=>{ev.preventDefault();const b=$('f').querySelector('button:not(.voir)');if(b.disabled)return;b.disabled=true;montrer('');cacher($('mdp'),true);
   try{const c=await signInWithEmailAndPassword(auth,adresse($('nom').value),$('mdp').value);moi=await profil(c.user);sessionStorage.setItem('arrivee',Date.now());await Promise.race([tracer('connexion'),new Promise(f=>setTimeout(f,2000))]);return location.replace('app.html')}
   catch(e){$('mdp').value='';montrer(dire(e));if(auth.currentUser)await signOut(auth).catch(()=>{})}b.disabled=false});
  return}
@@ -110,8 +114,9 @@ function panneau(neuf){
   if(c.id!==moi.uid){const b=document.createElement('button');b.className=c.actif?'d':'';b.textContent=c.actif?'Désactiver':'Réactiver';b.setAttribute('aria-label',b.textContent+' : '+c.nom);
    b.onclick=async()=>{if(c.actif&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmer';b.removeAttribute('aria-label');return}try{await delai(updateDoc(fdoc(fs,'comptes',c.id),{actif:!c.actif}));tracer((c.actif?'compte désactivé : ':'compte réactivé : ')+c.nom);bon('C’est enregistré.')}catch(e){rate(e)}};l.append(b)}
   return l})),rate);
- const form=(id,f)=>$(id).addEventListener('submit',async ev=>{ev.preventDefault();const b=$(id).querySelector('.m');if(b.disabled)return;b.disabled=true;try{await f();$(id).reset();$('mdp').type='password'}catch(e){rate(e)}b.disabled=false});
- $('prop').onclick=()=>{$('mdp').type='text';$('mdp').value=proposer()};
+ const form=(id,f)=>$(id).addEventListener('submit',async ev=>{ev.preventDefault();const b=$(id).querySelector('.m');if(b.disabled)return;b.disabled=true;try{await f();$(id).reset();R.querySelectorAll('#'+id+' .voir').forEach(b=>cacher(b.parentElement.querySelector('input'),true))}catch(e){rate(e)}b.disabled=false});
+ for(const i of['mdp','ancien','neuf'])afficheur($(i));
+ $('prop').onclick=()=>{cacher($('mdp'),false);$('mdp').value=proposer()};
  form('a',async()=>{const nom=$('nom').value.trim(),m=$('mdp').value,w=mdpFaible(m);if(w)throw{dit:w};if(adresse(nom)===DOMAINE||nom.length>60)throw{dit:'Écrivez un prénom avec des lettres.'};
   /* Une seconde connexion en mémoire crée le compte sans déconnecter la direction */
   const x=initializeApp(CFG,'creation'+Date.now());try{const ax=initializeAuth(x,{persistence:inMemoryPersistence});if(CFG.emulateur)emu(ax);const c=await createUserWithEmailAndPassword(ax,adresse(nom),m);
