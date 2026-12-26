@@ -5,6 +5,7 @@ import {initializeAuth,browserSessionPersistence,inMemoryPersistence,onAuthState
 import {initializeFirestore,doc as fdoc,collection as fcol,query,where,orderBy,limit,onSnapshot,getDocFromServer,getDocsFromServer,setDoc,updateDoc,addDoc,writeBatch,FieldPath,Bytes,serverTimestamp,connectFirestoreEmulator} from 'firebase/firestore';
 
 const $=i=>document.getElementById(i),CFG=window.FIREBASE,PAGE=document.documentElement.dataset.page;
+const VERSION=new URL(document.currentScript.src).search;
 const DOMAINE='@creche.invalid';
 /* « Léa B. » devient lea-b@creche.invalid : une étiquette de connexion, jamais une vraie adresse */
 const adresse=n=>n.trim().replace(/@creche\.invalid$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+DOMAINE;
@@ -86,7 +87,7 @@ function application(){
  const ns={db:{doc,collection:col},user:{canEdit:async()=>moi.role==='direction',isOwner:async()=>moi.role==='direction'},assets:cuisine?null:assets,
   downloads:{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}};
  window.claude={use:async n=>ns[n]||null};
- for(const f of['lib/jspdf.js','lib/autotable.js','lib/icones.js','app.js']){const s=document.createElement('script');s.src=f;s.async=false;document.body.append(s)}
+ for(const f of['lib/jspdf.js','lib/autotable.js','lib/icones.js','app.js']){const s=document.createElement('script');s.src=f+VERSION;s.async=false;document.body.append(s)}
 }
 
 /* ---------- Page des comptes ---------- */

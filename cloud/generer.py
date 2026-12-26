@@ -1,5 +1,5 @@
 """Fabrique docs/ (le site en ligne) à partir de web/ et de cloud/. Lancé par « npm run build » dans cloud/."""
-import re, shutil
+import hashlib, re, shutil
 from pathlib import Path
 
 C = Path(__file__).resolve().parent
@@ -9,11 +9,13 @@ shutil.copytree(W / "lib", D / "lib")
 for f in (W / "app.js", W / "icone.png", W / "pages.css", C / "base.js", C / "config.js"):
     shutil.copy(f, D)
 (D / ".nojekyll").touch()
+# Un numéro par version, pour que les navigateurs ne gardent pas d'anciens fichiers
+V = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(D.rglob("*")) if f.is_file())).hexdigest()[:10]
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; "
        "connect-src 'self' https://*.googleapis.com; base-uri 'none'; form-action 'self'")
 TETE = f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{CSP}"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">'
-SCRIPTS = '<script src="config.js"></script><script src="base.js"></script>'
+SCRIPTS = f'<script src="config.js?v={V}"></script><script src="base.js?v={V}"></script>'
 
 
 def page(source, nom, sortie, *changes):
@@ -22,6 +24,7 @@ def page(source, nom, sortie, *changes):
         h, n = re.subn(motif, lambda m: par, h, count=1, flags=re.S)
         if n != 1:
             raise SystemExit(f"introuvable dans {source.name} : {motif}")
+    h = h.replace('href="pages.css"', f'href="pages.css?v={V}"')
     (D / sortie).write_text(h, "utf-8")
 
 
