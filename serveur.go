@@ -138,7 +138,7 @@ func routes() http.Handler {
 				io.WriteString(w, "location.replace('/')")
 				return
 			}
-			b, _ := json.Marshal(doc{"nom": c.Nom, "role": c.Role, "partage": c.Partage, "frais": time.Since(s.debut) < 20*time.Second})
+			b, _ := json.Marshal(doc{"nom": c.Nom, "role": c.Role, "partage": c.Partage, "enLigne": enLigne, "frais": time.Since(s.debut) < 20*time.Second})
 			w.Write([]byte("window.LOCAL=" + string(b) + ";")) // json.Marshal échappe < et >
 			return
 		}
@@ -152,6 +152,9 @@ func routes() http.Handler {
 		}
 		t := map[string]string{".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".png": "image/png"}[path.Ext(p)]
 		if path.Ext(p) == ".html" {
+			if enLigne {
+				b = bytes.Replace(b, []byte("<html"), []byte("<html data-enligne"), 1)
+			}
 			b = bytes.Replace(b, []byte("</title>"), []byte(`</title><link rel="icon" href="/icone.png"><link rel="apple-touch-icon" href="/icone.png">`), 1)
 		}
 		w.Header().Set("Content-Type", t)
@@ -160,8 +163,11 @@ func routes() http.Handler {
 
 	/* Première ouverture : seulement depuis ce PC */
 	m.HandleFunc("POST /api/premiere", func(w http.ResponseWriter, r *http.Request) {
-		if ip := ipDe(r); ip == nil || !ip.IsLoopback() || !vide() {
-			non(w, 403, "La première installation se fait sur l'ordinateur de la crèche.")
+		if !surPlace(w, r, "La première installation se fait sur l'ordinateur de la crèche.") {
+			return
+		}
+		if !vide() {
+			non(w, 403, "L'application est déjà installée.")
 			return
 		}
 		var d struct{ Nom, Mdp, Phrase string }
@@ -200,8 +206,11 @@ func routes() http.Handler {
 		rep(w, 200, doc{"enfants": n})
 	})
 	m.HandleFunc("POST /api/restaurer", func(w http.ResponseWriter, r *http.Request) {
-		if ip := ipDe(r); ip == nil || !ip.IsLoopback() || !vide() {
-			non(w, 403, "La restauration se fait sur l'ordinateur de la crèche, avant toute installation.")
+		if !surPlace(w, r, "La restauration se fait sur l'ordinateur de la crèche, avant toute installation.") {
+			return
+		}
+		if !vide() {
+			non(w, 403, "La restauration se fait avant toute installation.")
 			return
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 2<<30)
@@ -244,8 +253,7 @@ func routes() http.Handler {
 	})
 	/* Mot de passe oublié : sur ce PC seulement, avec la phrase de sauvegarde, pour un compte de direction */
 	m.HandleFunc("POST /api/oubli", func(w http.ResponseWriter, r *http.Request) {
-		if ip := ipDe(r); ip == nil || !ip.IsLoopback() {
-			non(w, 403, "Cette étape se fait sur l'ordinateur de la crèche.")
+		if !surPlace(w, r, "Cette étape se fait sur l'ordinateur de la crèche.") {
 			return
 		}
 		var d struct{ Nom, Phrase, Mdp string }
@@ -517,7 +525,10 @@ func routes() http.Handler {
 		for _, a := range adresses() {
 			A = append(A, "http://"+a+":"+portHTTP)
 		}
-		rep(w, 200, doc{"comptes": L, "copie": copie, "sauvegardes": S, "adresses": A, "journal": lireJournal(60), "empreinte": empreinteCert(), "demarrage": demarrageActif(), "windows": surWindows, "surPC": ipDe(r).IsLoopback()})
+		if enLigne {
+			A = []string{"https://" + r.Host}
+		}
+		rep(w, 200, doc{"comptes": L, "copie": copie, "sauvegardes": S, "adresses": A, "journal": lireJournal(60), "empreinte": empreinteCert(), "demarrage": demarrageActif(), "windows": surWindows, "surPC": !enLigne && ipDe(r).IsLoopback()})
 	}))
 	m.HandleFunc("POST /api/comptes", avec(direction, func(w http.ResponseWriter, r *http.Request, moi *compte, _ session) {
 		var d struct {
@@ -611,7 +622,7 @@ func routes() http.Handler {
 			rep(w, 200, doc{"message": t})
 			return
 		case "copie", "demarrage", "stopdemarrage", "icone":
-			if !ipDe(r).IsLoopback() {
+			if enLigne || !ipDe(r).IsLoopback() {
 				non(w, 403, "Ce réglage se fait sur l'ordinateur de la crèche.")
 				return
 			}
@@ -656,7 +667,7 @@ func routes() http.Handler {
 	}))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ip := ipDe(r); ip == nil || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()) {
+		if ip := ipDe(r); !enLigne && (ip == nil || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())) {
 			http.Error(w, "Accès réservé au réseau de la crèche.", 403)
 			return
 		}

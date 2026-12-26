@@ -1,13 +1,15 @@
 {
 const $=i=>document.getElementById(i),err=(t,id='e')=>{$('ok')&&($('ok').hidden=true);const e=$(id);e.textContent=t;e.hidden=!t;if(t)e.scrollIntoView({block:'center'})},bon=t=>{err('');$('ok').textContent=t;$('ok').hidden=false;$('ok').scrollIntoView({block:'center'})};
-const env=async(u,b)=>{let r;try{r=await fetch(u,{method:'POST',headers:b instanceof FormData?{'X-Poisson':'1'}:{'X-Poisson':'1','Content-Type':'application/json'},body:b instanceof FormData?b:JSON.stringify(b)})}catch{throw Error('L’ordinateur de la crèche ne répond pas.')}const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.erreur||'Une erreur est survenue.');return j};
+const WEB='enligne' in document.documentElement.dataset,ICI=WEB||/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+/* code : code d'installation, demandé seulement en ligne */
+const env=async(u,b,code)=>{let r;try{r=await fetch(u,{method:'POST',headers:{'X-Poisson':'1',...(b instanceof FormData?{}:{'Content-Type':'application/json'}),...(WEB&&code?{'X-Code':encodeURIComponent(code.trim())}:{})},body:b instanceof FormData?b:JSON.stringify(b)})}catch{throw Error(WEB?'Le serveur ne répond pas. Vérifiez la connexion à Internet.':'L’ordinateur de la crèche ne répond pas.')}const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.erreur||'Une erreur est survenue.');return j};
 const form=(id,f,e)=>$(id)?.addEventListener('submit',async v=>{v.preventDefault();const b=v.submitter||v.target.querySelector('.m,button');b.disabled=true;err('',e);try{await f()}catch(x){err(x.message,e)}b.disabled=false});
 form('f',async()=>{await env('/api/connexion',{nom:$('nom').value,mdp:$('mdp').value});location.replace('/')});
-if($('od')&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname))$('od').hidden=false;
-form('o',async()=>{if($('om').value!==$('om2').value)throw Error('Les deux mots de passe sont différents.');await env('/api/oubli',{nom:$('on').value,phrase:$('op').value,mdp:$('om').value});location.replace('/')},'e3');
-if($('p')&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){$('ailleurs').hidden=false;$('p').hidden=true;document.querySelector('details').hidden=true}
-form('p',async()=>{if($('mdp').value!==$('mdp2').value)throw Error('Les deux mots de passe sont différents.');await env('/api/premiere',{nom:$('nom').value,mdp:$('mdp').value,phrase:$('phrase').value});location.replace('/comptes')});
-form('s',async()=>{const d=new FormData();d.append('fichier',$('fic').files[0]);d.append('phrase',$('ph2').value);await env('/api/restaurer',d);location.replace('/')},'e2');
+if($('od')&&ICI)$('od').hidden=false;
+form('o',async()=>{if($('om').value!==$('om2').value)throw Error('Les deux mots de passe sont différents.');await env('/api/oubli',{nom:$('on').value,phrase:$('op').value,mdp:$('om').value},$('co').value);location.replace('/')},'e3');
+if($('p')&&!ICI){$('ailleurs').hidden=false;$('p').hidden=true;document.querySelector('details').hidden=true}
+form('p',async()=>{if($('mdp').value!==$('mdp2').value)throw Error('Les deux mots de passe sont différents.');await env('/api/premiere',{nom:$('nom').value,mdp:$('mdp').value,phrase:$('phrase').value},$('cp').value);location.replace('/comptes')});
+form('s',async()=>{const d=new FormData();d.append('fichier',$('fic').files[0]);d.append('phrase',$('ph2').value);await env('/api/restaurer',d,$('cs').value);location.replace('/')},'e2');
 if($('out'))$('out').onclick=()=>env('/api/sortie',{}).catch(()=>{}).then(()=>location.replace('/'));
 if($('L')){
  const RO={direction:'Direction',equipe:'Équipe',cuisine:'Cuisine'};let cible;

@@ -1,4 +1,4 @@
-"""Fabrique docs/ (la maquette pour GitHub Pages) à partir de web/.
+"""Fabrique maquette/site/ (démonstration avec des enfants inventés, non publiée) à partir de web/.
 
 Après chaque changement :      python3 maquette/generer.py
 Changer le mot de passe :      python3 maquette/generer.py --mot-de-passe
@@ -7,7 +7,7 @@ import getpass, hashlib, json, re, secrets, shutil, sys
 from pathlib import Path
 
 R = Path(__file__).resolve().parent.parent
-D = R / "docs"
+D = R / "maquette/site"
 A = R / "maquette/acces.txt"  # nom, sel et empreinte ; jamais le mot de passe
 if "--mot-de-passe" in sys.argv:
     nom = input("Nom du compte : ").strip().lower()

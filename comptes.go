@@ -85,6 +85,9 @@ func verifier(nom, mdp string) *compte {
 	return nil
 }
 func mdpFaible(m string) string {
+	if enLigne && len([]rune(m)) < 12 {
+		return "Le mot de passe doit avoir au moins 12 caractères."
+	}
 	if len([]rune(m)) < 8 {
 		return "Le mot de passe doit avoir au moins 8 caractères."
 	}
@@ -259,6 +262,9 @@ func sauver() (string, error) {
 		}
 		elaguer(c)
 		return "Sauvegarde faite sur ce PC et dans le dossier de copie.", nil
+	}
+	if enLigne {
+		return "Sauvegarde faite sur le serveur. Téléchargez-la aussi pour en garder une copie ailleurs.", nil
 	}
 	return "Sauvegarde faite sur ce PC.", nil
 }

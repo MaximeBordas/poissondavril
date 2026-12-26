@@ -57,6 +57,10 @@ func main() {
 	if err := os.MkdirAll(filepath.Join(dossier, "donnees"), 0o700); err != nil {
 		fatal("Impossible de créer le dossier de données : " + err.Error())
 	}
+	if enLigne {
+		servirEnLigne()
+		return
+	}
 	lh, err := net.Listen("tcp", ":"+portHTTP)
 	if err != nil {
 		v, notre := dejaOuvert()
@@ -172,6 +176,9 @@ func hoteLocal(h string) bool {
 	return h == "localhost:"+portHTTP || h == "127.0.0.1:"+portHTTP
 }
 func ipDe(r *http.Request) net.IP {
+	if enLigne {
+		return ipRelais(r)
+	}
 	h, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if i := strings.IndexByte(h, '%'); i > 0 {
 		h = h[:i]
