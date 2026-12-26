@@ -7,7 +7,7 @@ import {initializeFirestore,doc as fdoc,collection as fcol,query,where,orderBy,l
 const $=i=>document.getElementById(i),CFG=window.FIREBASE,PAGE=document.documentElement.dataset.page;
 const DOMAINE='@creche.invalid';
 /* « Léa B. » devient lea-b@creche.invalid : une étiquette de connexion, jamais une vraie adresse */
-const adresse=n=>n.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+DOMAINE;
+const adresse=n=>n.trim().replace(/@creche\.invalid$/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+DOMAINE;
 const montrer=(t,id='e')=>{const e=$(id);e.textContent=t;e.hidden=!t;if(t)e.scrollIntoView({block:'center'})};
 const mdpFaible=m=>[...m].length<12?'Le mot de passe doit avoir au moins 12 caractères.':new Set(m.toLowerCase()).size<4||/^(motdepasse|password|poisson)/i.test(m)?'Ce mot de passe est trop facile à deviner.':'';
 const DITS={'auth/invalid-credential':'Le prénom ou le mot de passe est incorrect.','auth/invalid-email':'Le prénom ou le mot de passe est incorrect.','auth/user-not-found':'Le prénom ou le mot de passe est incorrect.','auth/wrong-password':'Le prénom ou le mot de passe est incorrect.','auth/user-disabled':'Ce compte n’est plus actif.','auth/too-many-requests':'Trop d’essais. Attendez quelques minutes.','auth/network-request-failed':'Pas de connexion à Internet.','auth/email-already-in-use':'Ce nom a déjà servi. Ajoutez l’initiale du nom de famille, ou réactivez l’ancien compte.','permission-denied':'Vous n’avez pas ce droit.','resource-exhausted':'La limite gratuite du jour est atteinte. L’application remarchera demain.','unavailable':'Le serveur ne répond pas. Vérifiez la connexion à Internet.'};
