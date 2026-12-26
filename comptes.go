@@ -25,8 +25,9 @@ import (
 type compte struct {
 	ID, Nom, Role, Sel, Hash string
 	Partage                  bool
+	Fort                     bool // mot de passe d'au moins 12 caractères : connexion possible depuis Internet
 }
-type reglage struct{ Cle, Sel, Copie string }
+type reglage struct{ Cle, Sel, Copie, Internet string }
 
 var (
 	cmu     sync.RWMutex
@@ -85,7 +86,7 @@ func verifier(nom, mdp string) *compte {
 	return nil
 }
 func mdpFaible(m string) string {
-	if enLigne && len([]rune(m)) < 12 {
+	if (enLigne || adresseInternet() != "") && !fort(m) {
 		return "Le mot de passe doit avoir au moins 12 caractères."
 	}
 	if len([]rune(m)) < 8 {

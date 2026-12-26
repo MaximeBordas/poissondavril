@@ -13,6 +13,10 @@ Application de transmissions pour une crèche : repas, siestes, changes, santé,
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o PoissonDAvril.exe .
 ```
 
+## Ouvrir la version Windows à Internet
+
+Un relais installé sur le même ordinateur (`tailscale funnel --bg localhost:8080`, par exemple) transmet les visites. L’accès est fermé par défaut : la direction écrit l’adresse publique dans la page des comptes. Le relais doit garder l’en-tête `Host` et envoyer `X-Forwarded-For` et `X-Forwarded-Proto`. Voir `internet.go`.
+
 ## Mettre l’application en ligne
 
 GitHub Pages ne peut pas la faire fonctionner : il faut un hébergeur qui lance un programme (`Dockerfile` fourni).

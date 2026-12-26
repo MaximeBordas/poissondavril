@@ -30,7 +30,7 @@ import (
 var web embed.FS
 
 // À augmenter à chaque livraison, avec « Version » en bas de web/index.html
-const version = "7"
+const version = "8"
 
 const portHTTP, portHTTPS = "8080", "8443"
 
@@ -121,7 +121,11 @@ func main() {
 	}
 	// En clair : seulement sur ce PC. Les autres appareils sont renvoyés vers la version chiffrée.
 	fatal(srv(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ip := ipDe(r); ip != nil && ip.IsLoopback() && hoteLocal(r.Host) {
+		if distantLocal(r) && relaye(r) { // venu d'Internet : routes() vérifie l'adresse
+			h.ServeHTTP(w, r)
+			return
+		}
+		if distantLocal(r) && hoteLocal(r.Host) {
 			h.ServeHTTP(w, r)
 			return
 		}
@@ -177,6 +181,9 @@ func hoteLocal(h string) bool {
 }
 func ipDe(r *http.Request) net.IP {
 	if enLigne {
+		return ipRelais(r)
+	}
+	if distantLocal(r) && relaye(r) {
 		return ipRelais(r)
 	}
 	h, _, _ := net.SplitHostPort(r.RemoteAddr)

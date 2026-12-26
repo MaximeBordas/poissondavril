@@ -34,7 +34,7 @@ func ipRelais(r *http.Request) net.IP {
 // Étapes sensibles : sur l'ordinateur de la crèche, ou en ligne avec le code secret.
 func surPlace(w http.ResponseWriter, r *http.Request, refus string) bool {
 	if !enLigne {
-		if ip := ipDe(r); ip != nil && ip.IsLoopback() {
+		if ip := ipDe(r); ip != nil && ip.IsLoopback() && !relaye(r) {
 			return true
 		}
 		non(w, 403, refus)

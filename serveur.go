@@ -138,7 +138,7 @@ func routes() http.Handler {
 				io.WriteString(w, "location.replace('/')")
 				return
 			}
-			b, _ := json.Marshal(doc{"nom": c.Nom, "role": c.Role, "partage": c.Partage, "enLigne": enLigne, "frais": time.Since(s.debut) < 20*time.Second})
+			b, _ := json.Marshal(doc{"nom": c.Nom, "role": c.Role, "partage": c.Partage, "enLigne": enLigne, "internet": adresseInternet() != "", "frais": time.Since(s.debut) < 20*time.Second})
 			w.Write([]byte("window.LOCAL=" + string(b) + ";")) // json.Marshal échappe < et >
 			return
 		}
@@ -192,7 +192,7 @@ func routes() http.Handler {
 		regl = reglage{Sel: sb, Cle: fmt.Sprintf("%x", cleDe(d.Phrase, sb))}
 		err := ecrireJSON(dDonnees("reglages.json"), regl)
 		if err == nil && len(comptes) == 0 {
-			comptes = []compte{{ID: alea(8), Nom: d.Nom, Role: direction, Sel: sel, Hash: hacher(d.Mdp, sel)}}
+			comptes = []compte{{ID: alea(8), Nom: d.Nom, Role: direction, Sel: sel, Hash: hacher(d.Mdp, sel), Fort: fort(d.Mdp)}}
 			err = enregComptes()
 		}
 		cmu.Unlock()
@@ -247,8 +247,26 @@ func routes() http.Handler {
 			non(w, 401, "Le prénom ou le mot de passe est incorrect.")
 			return
 		}
+		if internetOK(r) && !fort(d.Mdp) {
+			non(w, 403, "Votre mot de passe est trop court pour une connexion depuis Internet. Demandez à la direction un mot de passe d'au moins 12 caractères.")
+			return
+		}
+		if fort(d.Mdp) && !c.Fort { // comptes créés avant la version 8
+			cmu.Lock()
+			for i := range comptes {
+				if comptes[i].ID == c.ID {
+					comptes[i].Fort = true
+				}
+			}
+			enregComptes()
+			cmu.Unlock()
+		}
 		ouvrirSession(w, c.ID)
-		journal(c.Nom, "connexion")
+		if internetOK(r) {
+			journal(c.Nom, "connexion depuis Internet")
+		} else {
+			journal(c.Nom, "connexion")
+		}
 		rep(w, 200, doc{"ok": true})
 	})
 	/* Mot de passe oublié : sur ce PC seulement, avec la phrase de sauvegarde, pour un compte de direction */
@@ -288,7 +306,7 @@ func routes() http.Handler {
 			}
 			dirs = append(dirs, comptes[i].Nom)
 			if strings.EqualFold(comptes[i].Nom, strings.TrimSpace(d.Nom)) {
-				comptes[i].Sel, comptes[i].Hash, id = sel, h, comptes[i].ID
+				comptes[i].Sel, comptes[i].Hash, comptes[i].Fort, id = sel, h, fort(d.Mdp), comptes[i].ID
 			}
 		}
 		var err error
@@ -513,7 +531,7 @@ func routes() http.Handler {
 		L := []doc{}
 		cmu.RLock()
 		for _, x := range comptes {
-			L = append(L, doc{"id": x.ID, "nom": x.Nom, "role": x.Role, "partage": x.Partage, "moi": x.ID == c.ID})
+			L = append(L, doc{"id": x.ID, "nom": x.Nom, "role": x.Role, "partage": x.Partage, "court": !x.Fort, "moi": x.ID == c.ID})
 		}
 		copie := regl.Copie
 		cmu.RUnlock()
@@ -528,12 +546,12 @@ func routes() http.Handler {
 		if enLigne {
 			A = []string{"https://" + r.Host}
 		}
-		rep(w, 200, doc{"comptes": L, "copie": copie, "sauvegardes": S, "adresses": A, "journal": lireJournal(60), "empreinte": empreinteCert(), "demarrage": demarrageActif(), "windows": surWindows, "surPC": !enLigne && ipDe(r).IsLoopback()})
+		rep(w, 200, doc{"comptes": L, "copie": copie, "internet": adresseInternet(), "sauvegardes": S, "adresses": A, "journal": lireJournal(60), "empreinte": empreinteCert(), "demarrage": demarrageActif(), "windows": surWindows, "surPC": !enLigne && !relaye(r) && ipDe(r).IsLoopback()})
 	}))
 	m.HandleFunc("POST /api/comptes", avec(direction, func(w http.ResponseWriter, r *http.Request, moi *compte, _ session) {
 		var d struct {
-			Action, ID, Nom, Role, Mdp, Ancien, Copie string
-			Partage                                   bool
+			Action, ID, Nom, Role, Mdp, Ancien, Copie, Internet string
+			Partage                                             bool
 		}
 		if !lire(w, r, &d) {
 			return
@@ -550,7 +568,7 @@ func routes() http.Handler {
 				return
 			}
 			sel := alea(16)
-			n := compte{ID: alea(8), Nom: d.Nom, Role: d.Role, Partage: d.Partage && d.Role != direction, Sel: sel, Hash: hacher(d.Mdp, sel)}
+			n := compte{ID: alea(8), Nom: d.Nom, Role: d.Role, Partage: d.Partage && d.Role != direction, Sel: sel, Hash: hacher(d.Mdp, sel), Fort: fort(d.Mdp)}
 			cmu.Lock()
 			for _, x := range comptes {
 				if strings.EqualFold(x.Nom, d.Nom) {
@@ -592,7 +610,7 @@ func routes() http.Handler {
 				if comptes[i].ID == d.ID {
 					nom = comptes[i].Nom
 					if d.Action == "mdp" {
-						comptes[i].Sel, comptes[i].Hash = sel, h
+						comptes[i].Sel, comptes[i].Hash, comptes[i].Fort = sel, h, fort(d.Mdp)
 					} else {
 						comptes = append(comptes[:i:i], comptes[i+1:]...)
 					}
@@ -621,8 +639,8 @@ func routes() http.Handler {
 			}
 			rep(w, 200, doc{"message": t})
 			return
-		case "copie", "demarrage", "stopdemarrage", "icone":
-			if enLigne || !ipDe(r).IsLoopback() {
+		case "copie", "internet", "demarrage", "stopdemarrage", "icone":
+			if enLigne || relaye(r) || !ipDe(r).IsLoopback() {
 				non(w, 403, "Ce réglage se fait sur l'ordinateur de la crèche.")
 				return
 			}
@@ -639,6 +657,29 @@ func routes() http.Handler {
 				regl.Copie = d.Copie
 				err = ecrireJSON(dDonnees("reglages.json"), regl)
 				cmu.Unlock()
+			} else if d.Action == "internet" {
+				a, ok := lireAdresse(d.Internet)
+				if !ok {
+					non(w, 400, "Cette adresse n'est pas correcte. Exemple : https://creche.exemple.ts.net")
+					return
+				}
+				if verifier(moi.Nom, d.Mdp) == nil {
+					non(w, 400, "Votre mot de passe est incorrect.")
+					return
+				}
+				if a != "" && !fort(d.Mdp) {
+					non(w, 400, "Choisissez d'abord pour vous un mot de passe d'au moins 12 caractères, dans la liste des comptes.")
+					return
+				}
+				cmu.Lock()
+				regl.Internet = a
+				err = ecrireJSON(dDonnees("reglages.json"), regl)
+				cmu.Unlock()
+				if a == "" {
+					journal(moi.Nom, "accès depuis Internet fermé")
+				} else {
+					journal(moi.Nom, "accès depuis Internet ouvert : "+a)
+				}
 			} else if d.Action == "icone" {
 				err = poserRaccourci()
 			} else {
@@ -667,7 +708,7 @@ func routes() http.Handler {
 	}))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if ip := ipDe(r); !enLigne && (ip == nil || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())) {
+		if ip := ipDe(r); !enLigne && !internetOK(r) && (relaye(r) || ip == nil || !(ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())) {
 			http.Error(w, "Accès réservé au réseau de la crèche.", 403)
 			return
 		}
