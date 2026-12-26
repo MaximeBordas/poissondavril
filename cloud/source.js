@@ -39,7 +39,7 @@ if(PAGE==='connexion'){
 
 let ouvert=false;
 onAuthStateChanged(auth,async u=>{if(!u)return location.replace('./');if(ouvert)return;ouvert=true;
- try{moi=await profil(u)}catch(e){if(e.dit)return sortir();ouvert=false;const p=document.querySelector('#vue p')||$('e');p.hidden=false;p.textContent=dire(e)+' Rechargez la page.';return}
+ try{moi=await profil(u)}catch(e){if(e.dit)return sortir();ouvert=false;const p=document.querySelector('#vue p')||$('x');p.hidden=false;p.textContent=dire(e)+' Rechargez la page.';return}
  /* Compte désactivé par la direction : l'appareil est déconnecté aussitôt */
  onSnapshot(fdoc(fs,'comptes',u.uid),s=>{if(!s.metadata.fromCache&&!s.data()?.actif)sortir()},()=>sortir());
  PAGE==='comptes'?comptes():application()});
@@ -83,30 +83,44 @@ function application(){
  const url=async id=>{const s=await delai(getDocFromServer(fdoc(fs,'fichiers',id))),d=s.data();if(!d||!TYPES.includes(d.type))throw{code:'invalid_argument'};
   const M=await Promise.all(Array.from({length:d.n},(_,i)=>delai(getDocFromServer(fdoc(fs,'fichiers',id,'morceaux',String(i))),60000)));return URL.createObjectURL(new Blob(M.map(m=>m.data().o.toUint8Array()),{type:d.type}))};
 
- window.LOCAL={nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:()=>tracer('données exportées'),url,comptes:'comptes.html'};
+ window.LOCAL={nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:()=>tracer('données exportées'),url,comptes:moi.role==='direction'?panneau:null};
  const ns={db:{doc,collection:col},user:{canEdit:async()=>moi.role==='direction',isOwner:async()=>moi.role==='direction'},assets:cuisine?null:assets,
   downloads:{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}};
  window.claude={use:async n=>ns[n]||null};
  for(const f of['lib/jspdf.js','lib/autotable.js','lib/icones.js','app.js']){const s=document.createElement('script');s.src=f+VERSION;s.async=false;document.body.append(s)}
 }
 
-/* ---------- Page des comptes ---------- */
-function comptes(){
- if(moi.role!=='direction')return location.replace('app.html');
- const RO={direction:'Direction',equipe:'Équipe',cuisine:'Cuisine'},bon=t=>{montrer('');montrer(t,'ok')},rate=e=>{$('ok').hidden=true;montrer(dire(e))};
- document.querySelector('main').hidden=false;$('out').onclick=sortir;
+/* ---------- Comptes : dans Direction, puis Comptes, et à l'adresse comptes.html ---------- */
+const PANNEAU=`<style>.cpt h2{margin-top:32px}.cpt h2:first-child{margin-top:0}.cpt p,.cpt form,.cpt ul{margin:12px 0 0}.cpt form{max-width:560px}.cpt label{display:block;margin-top:14px}.cpt label.c{display:flex;gap:10px;align-items:center}.cpt label.c input{width:24px;min-height:24px;flex:none;margin:0}.cpt .act{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.cpt ul{list-style:none;padding:0;border-top:1px solid var(--line)}.cpt li{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:12px 0}.cpt pre{white-space:pre-wrap;font-size:14px}.cpt .rate{background:var(--redbg);color:var(--red);border-radius:12px;padding:12px 14px;font-weight:700}.cpt .bon{border:2px solid var(--sel);border-radius:12px;padding:12px 14px;font-weight:700}.cpt [hidden]{display:none}</style>
+<h2>Ajouter un compte</h2><form id="a"><label>Prénom, ou nom de la tablette<input id="nom" autocomplete="off" maxlength="60" required></label><label>Rôle<select id="role"><option value="equipe">Équipe des sections</option><option value="cuisine">Cuisine : menus et allergies seulement</option><option value="direction">Direction : tout</option></select></label><label class="c"><input id="part" type="checkbox">Compte partagé par plusieurs personnes (une tablette de section, par exemple)</label><label>Mot de passe, 12 caractères au minimum<input id="mdp" type="password" autocomplete="new-password" required></label><div class="act"><button type="button" id="prop">Proposer un mot de passe</button><button class="m main">Créer le compte</button></div></form>
+<p id="e" class="rate" role="alert" hidden></p><p id="ok" class="bon" role="status" hidden></p>
+<h2>Comptes existants</h2><ul id="L"></ul><p class="mut">Un compte désactivé perd aussitôt l’accès. Mot de passe oublié : désactivez le compte et créez-en un autre, avec l’initiale du nom.</p>
+<h2>Changer mon mot de passe</h2><form id="c"><label>Mot de passe actuel<input id="ancien" type="password" autocomplete="current-password" required></label><label>Nouveau mot de passe, 12 caractères au minimum<input id="neuf" type="password" autocomplete="new-password" required></label><div class="act"><button class="m main">Changer</button></div></form>
+<h2>Sauvegarde</h2><p>L’offre gratuite ne fait pas de sauvegarde automatique. Chaque semaine : Direction, Données, « Tout en un fichier (JSON) », puis rangez ce fichier sous clé.</p>
+<h2>Journal</h2><p class="mut">Les 60 derniers événements : connexions, comptes et exports.</p><pre id="j"></pre>`;
+/* Trois groupes faciles à dicter, sans lettres ni chiffres qui se confondent */
+const proposer=()=>{const A='abcdefghjkmnpqrstuvwxyz23456789',o=[];while(o.length<15){const n=crypto.getRandomValues(new Uint8Array(1))[0];if(n<A.length*8)o.push(A[n%A.length])}return[0,5,10].map(i=>o.slice(i,i+5).join('')).join('-')};
+let espace=null;
+function panneau(neuf){
+ if(espace){if(neuf)for(const i of['e','ok'])espace.querySelector('#'+i).hidden=true;return espace}
+ const R=espace=document.createElement('div');R.className='cpt';R.innerHTML=PANNEAU;const $=i=>R.querySelector('#'+i);
+ const RO={direction:'Direction',equipe:'Équipe',cuisine:'Cuisine'},voir=(t,id)=>{for(const i of['e','ok']){const x=$(i);x.textContent=i===id?t:'';x.hidden=i!==id}if(R.isConnected)$(id).scrollIntoView({block:'center'})},bon=t=>voir(t,'ok'),rate=e=>voir(dire(e),'e');
  onSnapshot(fcol(fs,'comptes'),s=>$('L').replaceChildren(...s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.actif-a.actif||a.nom.localeCompare(b.nom,'fr')).map(c=>{
   const l=document.createElement('li'),t=document.createElement('span'),n=document.createElement('b'),i=document.createElement('span');n.textContent=c.nom+(c.id===moi.uid?' (vous)':'');i.className='mut';i.textContent=RO[c.role]+(c.partage?', compte partagé':'')+(c.actif?'':', désactivé');t.append(n,document.createElement('br'),i);l.append(t);
   if(c.id!==moi.uid){const b=document.createElement('button');b.className=c.actif?'d':'';b.textContent=c.actif?'Désactiver':'Réactiver';b.setAttribute('aria-label',b.textContent+' : '+c.nom);
    b.onclick=async()=>{if(c.actif&&!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmer';b.removeAttribute('aria-label');return}try{await delai(updateDoc(fdoc(fs,'comptes',c.id),{actif:!c.actif}));tracer((c.actif?'compte désactivé : ':'compte réactivé : ')+c.nom);bon('C’est enregistré.')}catch(e){rate(e)}};l.append(b)}
   return l})),rate);
- const form=(id,f)=>$(id).addEventListener('submit',async ev=>{ev.preventDefault();const b=$(id).querySelector('.m');if(b.disabled)return;b.disabled=true;try{await f();$(id).reset()}catch(e){rate(e)}b.disabled=false});
+ const form=(id,f)=>$(id).addEventListener('submit',async ev=>{ev.preventDefault();const b=$(id).querySelector('.m');if(b.disabled)return;b.disabled=true;try{await f();$(id).reset();$('mdp').type='password'}catch(e){rate(e)}b.disabled=false});
+ $('prop').onclick=()=>{$('mdp').type='text';$('mdp').value=proposer()};
  form('a',async()=>{const nom=$('nom').value.trim(),m=$('mdp').value,w=mdpFaible(m);if(w)throw{dit:w};if(adresse(nom)===DOMAINE||nom.length>60)throw{dit:'Écrivez un prénom avec des lettres.'};
   /* Une seconde connexion en mémoire crée le compte sans déconnecter la direction */
   const x=initializeApp(CFG,'creation'+Date.now());try{const ax=initializeAuth(x,{persistence:inMemoryPersistence});if(CFG.emulateur)emu(ax);const c=await createUserWithEmailAndPassword(ax,adresse(nom),m);
    try{await delai(setDoc(fdoc(fs,'comptes',c.user.uid),{nom,role:$('role').value,partage:$('part').checked&&$('role').value!=='direction',actif:true}))}catch(e){await c.user.delete().catch(()=>{});throw e}await signOut(ax)}finally{deleteApp(x).catch(()=>{})}
-  tracer('compte créé : '+nom);bon('Compte créé pour '+nom+'.')});
+  tracer('compte créé : '+nom);bon('Compte créé. Nom à taper pour se connecter : '+nom+($('mdp').type==='text'?'. Mot de passe à noter maintenant, il ne sera plus affiché : '+m:''))});
  form('c',async()=>{const m=$('neuf').value,w=mdpFaible(m);if(w)throw{dit:w};if(!await verif($('ancien').value))throw{dit:'Votre mot de passe actuel est incorrect.'};await updatePassword(auth.currentUser,m);tracer('mot de passe changé');bon('Votre mot de passe est changé.')});
  onSnapshot(query(fcol(fs,'journal'),orderBy('quand','desc'),limit(60)),s=>{$('j').textContent=s.docs.map(d=>d.data()).map(d=>(d.quand?.toDate().toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})||'…')+'  '+d.qui+'  '+d.quoi).join('\n')},()=>{});
-}
+ return R}
+function comptes(){
+ if(moi.role!=='direction')return location.replace('app.html');
+ document.querySelector('main').hidden=false;$('out').onclick=sortir;$('P').append(panneau())}
 }
