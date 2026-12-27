@@ -37,3 +37,5 @@ page(W / "connexion.html", "connexion", "index.html",
      (r'<script src="pages\.js"></script>', SCRIPTS))
 page(C / "comptes.html", "comptes", "comptes.html", (r"<!--marque-->", re.search(r'<p class="marque">.*?</p>', (W / "connexion.html").read_text("utf-8"), re.S)[0]),
      (r"<!--scripts-->", SCRIPTS))
+page(C / "badgeuse.html", "badgeuse", "badgeuse.html", (r"<!--marque-->", re.search(r'<p class="marque">.*?</p>', (W / "connexion.html").read_text("utf-8"), re.S)[0]),
+     (r"<!--scripts-->", SCRIPTS))
