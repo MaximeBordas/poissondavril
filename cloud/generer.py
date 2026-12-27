@@ -6,7 +6,7 @@ C = Path(__file__).resolve().parent
 W, D = C.parent / "web", C.parent / "docs"
 shutil.rmtree(D, ignore_errors=True)
 shutil.copytree(W / "lib", D / "lib")
-for f in (W / "app.js", W / "icone.png", W / "pages.css", C / "base.js", C / "config.js"):
+for f in (W / "app.js", W / "icone.png", W / "pages.css", C / "base.js", C / "config.js", C / "gmail.gs"):
     shutil.copy(f, D)
 (D / ".nojekyll").touch()
 # Un numéro par version, pour que les navigateurs ne gardent pas d'anciens fichiers

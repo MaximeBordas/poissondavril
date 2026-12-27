@@ -12,7 +12,7 @@ service cloud.firestore {
     function compteOK() {
       let d = request.resource.data;
       return d.keys().hasOnly(['nom', 'role', 'partage', 'actif']) && d.nom is string && d.nom.size() > 0 && d.nom.size() <= 60
-        && d.role in ['direction', 'equipe', 'cuisine'] && d.actif is bool && d.partage is bool;
+        && d.role in ['direction', 'equipe', 'cuisine', 'courrier'] && d.actif is bool && d.partage is bool;
     }
     function sansVu() { return !('vu' in request.resource.data); }
     function vuIntact() { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['vu']); }
@@ -44,8 +44,19 @@ service cloud.firestore {
     match /direction/{id} { allow read, write: if direction(); }
     match /prives/{id} {
       allow read, write: if direction();
-      match /morceaux/{n} { allow read, write: if direction(); }
+      allow create, update: if id.matches('mail-.*') && role(['courrier']);
+      match /morceaux/{n} {
+        allow read, write: if direction();
+        allow create, update: if id.matches('mail-.*') && role(['courrier']);
+      }
     }
+    // Lien Gmail : le compte « courrier » dépose les mails des parents. Il ne lit rien, et seule la direction les voit.
+    match /messages/{id} {
+      allow read, update, delete: if direction();
+      allow create: if direction() || (role(['courrier']) && request.resource.data.etat == 'nouveau'
+        && request.resource.data.keys().hasOnly(['qui', 'de', 'objet', 'texte', 'recu', 'lien', 'pj', 'etat']));
+    }
+    match /courrier/{id} { allow read: if direction(); allow create, update: if id == 'etat' && role(['courrier']); }
     match /menus/{jour} {
       allow read: if tous();
       allow create, update: if role(['direction', 'cuisine']);

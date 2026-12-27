@@ -29,7 +29,7 @@ if(CFG.emulateur){emu(auth);connectFirestoreEmulator(fs,'127.0.0.1',8085)}
 const delai=(p,ms=10000)=>Promise.race([p,new Promise((_,non)=>setTimeout(()=>non({code:'unavailable'}),ms))]);
 const profil=async u=>{const r=fdoc(fs,'comptes',u.uid);let s=await delai(getDocFromServer(r));
  if(!s.exists()&&u.email==='direction'+DOMAINE){await delai(setDoc(r,{nom:'Direction',role:'direction',partage:false,actif:true}));s=await delai(getDocFromServer(r))}
- const d=s.data();if(!d?.actif)throw{dit:'Ce compte n’est pas actif. Demandez à la direction.'};return{...d,uid:u.uid}};
+ const d=s.data();if(!d?.actif||d.role==='courrier')throw{dit:'Ce compte n’est pas actif. Demandez à la direction.'};return{...d,uid:u.uid}};
 let moi;
 const tracer=quoi=>addDoc(fcol(fs,'journal'),{quand:serverTimestamp(),qui:moi.nom,quoi}).catch(()=>{});
 const sortir=async()=>{await signOut(auth).catch(()=>{});location.replace('./')};
@@ -91,7 +91,18 @@ function application(){
  const url=async id=>{const s=await delai(getDocFromServer(fdoc(fs,...lieu(id)))),d=s.data();if(!d||!TYPES.includes(d.type))throw{code:'invalid_argument'};
   const M=await Promise.all(Array.from({length:d.n},(_,i)=>delai(getDocFromServer(fdoc(fs,...lieu(id),'morceaux',String(i))),60000)));return URL.createObjectURL(new Blob(M.map(m=>m.data().o.toUint8Array()),{type:d.type}))};
 
- window.LOCAL={nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:t=>tracer(t||'données exportées'),url,comptes:moi.role==='direction'?panneau:null};
+ /* Une pièce jointe de mail, visible par la direction seulement, devient un document que l'équipe peut ouvrir */
+ const partager=async id=>{const s=await delai(getDocFromServer(fdoc(fs,...lieu(id)))),d=s.data(),r=fdoc(fcol(fs,'fichiers'));if(!d||!TYPES.includes(d.type))throw{code:'invalid_argument'};
+  for(let i=0;i<d.n;i++){const m=await delai(getDocFromServer(fdoc(fs,...lieu(id),'morceaux',String(i))),60000);await delai(setDoc(fdoc(fs,'fichiers',r.id,'morceaux',String(i)),{o:m.data().o}),60000)}
+  await delai(setDoc(r,{type:d.type,n:d.n,par:moi.nom}));return{id:r.id,type:d.type}};
+ /* Lien Gmail : un compte « courrier » neuf à chaque fois ; les anciens sont coupés */
+ const lienGmail=async()=>{const m=proposer()+'-'+proposer(),nom='Lien Gmail '+proposer().slice(0,5),v=await delai(getDocsFromServer(query(fcol(fs,'comptes'),where('role','==','courrier'))));
+  const x=initializeApp(CFG,'creation'+Date.now());try{const ax=initializeAuth(x,{persistence:inMemoryPersistence});if(CFG.emulateur)emu(ax);const c=await createUserWithEmailAndPassword(ax,adresse(nom),m);
+   try{await delai(setDoc(fdoc(fs,'comptes',c.user.uid),{nom,role:'courrier',partage:false,actif:true}))}catch(e){await c.user.delete().catch(()=>{});throw e}await signOut(ax)}finally{deleteApp(x).catch(()=>{})}
+  for(const d of v.docs)if(d.data().actif)await delai(updateDoc(d.ref,{actif:false}));
+  tracer('lien Gmail préparé');const t=await(await fetch('gmail.gs'+VERSION)).text();
+  return t.replace('%PROJET%',CFG.projectId).replace('%CLE%',CFG.apiKey).replace('%COMPTE%',adresse(nom)).replace('%MOT%',m)};
+ window.LOCAL={partager,lienGmail:moi.role==='direction'?lienGmail:null,nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:t=>tracer(t||'données exportées'),url,comptes:moi.role==='direction'?panneau:null};
  const ns={db:{doc,collection:col},user:{canEdit:async()=>moi.role==='direction',isOwner:async()=>moi.role==='direction'},assets:cuisine?null:assets,
   downloads:{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}};
  window.claude={use:async n=>ns[n]||null};
@@ -112,7 +123,7 @@ let espace=null;
 function panneau(neuf){
  if(espace){if(neuf)for(const i of['e','ok'])espace.querySelector('#'+i).hidden=true;return espace}
  const R=espace=document.createElement('div');R.className='cpt';R.innerHTML=PANNEAU;const $=i=>R.querySelector('#'+i);
- const RO={direction:'Direction',equipe:'Équipe',cuisine:'Cuisine'},voir=(t,id)=>{for(const i of['e','ok']){const x=$(i);x.textContent=i===id?t:'';x.hidden=i!==id}if(R.isConnected)$(id).scrollIntoView({block:'center'})},bon=t=>voir(t,'ok'),rate=e=>voir(dire(e),'e');
+ const RO={direction:'Direction',equipe:'Équipe',cuisine:'Cuisine',courrier:'Lien Gmail : dépose les mails, ne voit rien'},voir=(t,id)=>{for(const i of['e','ok']){const x=$(i);x.textContent=i===id?t:'';x.hidden=i!==id}if(R.isConnected)$(id).scrollIntoView({block:'center'})},bon=t=>voir(t,'ok'),rate=e=>voir(dire(e),'e');
  onSnapshot(fcol(fs,'comptes'),s=>$('L').replaceChildren(...s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.actif-a.actif||a.nom.localeCompare(b.nom,'fr')).map(c=>{
   const l=document.createElement('li'),t=document.createElement('span'),n=document.createElement('b'),i=document.createElement('span');n.textContent=c.nom+(c.id===moi.uid?' (vous)':'');i.className='mut';i.textContent=RO[c.role]+(c.partage?', compte partagé':'')+(c.actif?'':', désactivé');t.append(n,document.createElement('br'),i);l.append(t);
   if(c.id!==moi.uid){const b=document.createElement('button');b.className=c.actif?'d':'';b.textContent=c.actif?'Désactiver':'Réactiver';b.setAttribute('aria-label',b.textContent+' : '+c.nom);
