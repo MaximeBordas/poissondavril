@@ -100,9 +100,9 @@ function application(){
   const x=initializeApp(CFG,'creation'+Date.now());try{const ax=initializeAuth(x,{persistence:inMemoryPersistence});if(CFG.emulateur)emu(ax);const c=await createUserWithEmailAndPassword(ax,adresse(nom),m);
    try{await delai(setDoc(fdoc(fs,'comptes',c.user.uid),{nom,role:'courrier',partage:false,actif:true}))}catch(e){await c.user.delete().catch(()=>{});throw e}await signOut(ax)}finally{deleteApp(x).catch(()=>{})}
   for(const d of v.docs)if(d.data().actif)await delai(updateDoc(d.ref,{actif:false}));
-  tracer('lien Gmail préparé');const t=await(await fetch('gmail.gs'+VERSION)).text();
-  return t.replace('%PROJET%',CFG.projectId).replace('%CLE%',CFG.apiKey).replace('%COMPTE%',adresse(nom)).replace('%MOT%',m)};
- window.LOCAL={partager,lienGmail:moi.role==='direction'?lienGmail:null,nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:t=>tracer(t||'données exportées'),url,comptes:moi.role==='direction'?panneau:null};
+  tracer('lien Gmail préparé');
+  return CFG.lienGmail+'#'+encodeURIComponent(btoa(JSON.stringify({k:CFG.apiKey,c:adresse(nom),m})))};
+ window.LOCAL={partager,lienGmail:moi.role==='direction'&&CFG.lienGmail?lienGmail:null,nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:t=>tracer(t||'données exportées'),url,comptes:moi.role==='direction'?panneau:null};
  const ns={db:{doc,collection:col},user:{canEdit:async()=>moi.role==='direction',isOwner:async()=>moi.role==='direction'},assets:cuisine?null:assets,
   downloads:{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}};
  window.claude={use:async n=>ns[n]||null};

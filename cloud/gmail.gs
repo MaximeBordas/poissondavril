@@ -1,25 +1,59 @@
 /* Poisson d'Avril : dépose dans l'application les nouveaux mails qui parlent d'une absence ou d'un document.
-   À installer une seule fois dans le compte Gmail de la crèche : choisir « installer » en haut, puis « Exécuter ».
+   Programme Google Apps Script, publié en application web « exécutée en tant qu'utilisateur qui y accède ».
+   Le bouton « Connecter Gmail » de l'application ouvre cette page : chaque personne donne accès à son propre Gmail.
    Ce programme lit les mails. Il n'en envoie pas, n'en modifie pas et n'en supprime pas.
-   Ne donnez cette page à personne : elle contient le mot de passe du lien. */
-const PROJET = '%PROJET%', CLE = '%CLE%', COMPTE = '%COMPTE%', MOT = '%MOT%';
-const AUTH = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + CLE;
-const BASE = 'https://firestore.googleapis.com/v1/projects/' + PROJET + '/databases/(default)/documents';
+   Il ne contient aucun mot de passe : l'accès à l'application arrive dans l'adresse, après le #, et reste
+   dans les réglages privés de la personne qui a donné son accord. */
+/* Seule destination possible : même avec une fausse adresse, les mails ne peuvent pas partir ailleurs */
+const PROJET = 'poissonavril';
+let ACCES;
+const acces = () => ACCES || (ACCES = JSON.parse(PropertiesService.getUserProperties().getProperty('acces') || 'null') || {});
 
-/* Les mails des 30 derniers jours d'abord, puis les nouveaux toutes les 10 minutes */
-function installer() {
-  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  const m = PropertiesService.getScriptProperties();
+function doGet() {
+  /* Redemande l'accord si une case n'a pas été cochée chez Google */
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  return HtmlService.createHtmlOutput(PAGE).setTitle('Connecter Gmail').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+const quiSuisJe = () => Session.getEffectiveUser().getEmail();
+
+/* Appelé par la page, après « Oui, relier ». Les mails des 30 derniers jours d'abord, puis les nouveaux toutes les 10 minutes */
+function relier(a) {
+  if (!a || !a.k || !a.c || !a.m) throw new Error('Adresse incomplète. Recommencez depuis l’application.');
+  const m = PropertiesService.getUserProperties();
+  ACCES = { k: a.k, c: a.c, m: a.m };
+  connexion();
+  m.setProperty('acces', JSON.stringify(ACCES));
   if (!m.getProperty('depuis')) m.setProperty('depuis', String(Date.now() - 30 * 864e5));
-  relever();
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('relever').timeBased().everyMinutes(10).create();
-  console.log('C’est installé. Vous pouvez fermer cette page.');
+  relever();
+  return true;
 }
 
 function arreter() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  console.log('Le lien est arrêté.');
+  PropertiesService.getUserProperties().deleteProperty('acces');
 }
+
+const PAGE = `<!doctype html><html lang="fr"><style>body{font:18px/1.5 system-ui,sans-serif;color:#22343c;background:#fbfbf8;max-width:520px;margin:0 auto;padding:32px 20px}h1{font-size:26px}button{font:inherit;font-weight:700;min-height:52px;padding:10px 22px;border:0;border-radius:14px;background:#3c6a70;color:#fff;cursor:pointer}b{overflow-wrap:anywhere}.p{font-size:16px;color:#51646c}</style>
+<h1>Poisson d’Avril et Gmail</h1><div id="z" role="status">Un instant…</div>
+<script>
+const z = document.getElementById('z'), dire = (...L) => z.replaceChildren(...L.map(([t, x, c]) => { const e = document.createElement(t); e.textContent = x; if (c) e.className = c; return e }));
+let a = null;
+const rate = e => dire(['p', '🚨 ' + (e && e.message || 'Google n’a pas répondu.')], ['p', 'Revenez dans l’application et recommencez.']);
+google.script.url.getLocation(l => {
+  try { a = JSON.parse(atob(decodeURIComponent(l.hash))) } catch (e) {}
+  if (!a) return dire(['p', '✓ Google a bien votre accord.'], ['p', 'Dernière étape : revenez dans l’application et touchez « Terminer ».']);
+  google.script.run.withFailureHandler(rate).withSuccessHandler(mail => {
+    dire(['p', 'Relier ce Gmail à l’application ?'], ['p', ''], ['button', 'Oui, relier'], ['p', 'Ce n’est pas le Gmail de la crèche ? Fermez cette page. Ouvrez l’application dans une fenêtre privée (Ctrl + Maj + N), puis touchez de nouveau « Connecter Gmail ».', 'p']);
+    const b = document.createElement('b'); b.textContent = mail; z.children[1].append(b);
+    z.querySelector('button').onclick = () => {
+      dire(['p', 'Je cherche les mails des 30 derniers jours… Cela peut prendre quelques minutes. Laissez cette page ouverte.']);
+      google.script.run.withFailureHandler(rate).withSuccessHandler(() => dire(['p', '✓ C’est relié.'], ['p', 'Vous pouvez fermer cette page. Les mails sont dans l’application : Direction, Enfants, Messages.'])).relier(a);
+    };
+  }).quiSuisJe();
+});
+</script></html>`;
 
 const MOTS = /absen|malad|fievre|gastro|varicelle|bronchi|otite|vomi|contagi|hopital|urgences|conges?\b|vacances|ordonnance|doliprane|medicament|certificat|justificatif|vaccin|rendez-vous|\brdv\b|(sera|viendra|vient|pourra) pas|n'ira pas|reste(ra)? a la maison/;
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
@@ -36,10 +70,10 @@ function sansCitation(t) {
 }
 
 function relever() {
-  const verrou = LockService.getScriptLock();
+  const verrou = LockService.getUserLock();
   if (!verrou.tryLock(1000)) return;
   try {
-    const m = PropertiesService.getScriptProperties(), debut = Date.now(), moi = Session.getEffectiveUser().getEmail().toLowerCase();
+    const m = PropertiesService.getUserProperties(), debut = Date.now(), moi = Session.getEffectiveUser().getEmail().toLowerCase();
     let depuis = +m.getProperty('depuis'), faits = JSON.parse(m.getProperty('faits') || '[]'), essais = JSON.parse(m.getProperty('essais') || '{}'), n = 0;
     /* Une heure de marge ; « faits » évite les doublons */
     const q = '-in:sent -in:spam -in:trash -category:promotions -category:social after:' + Math.floor((depuis - 36e5) / 1000);
@@ -97,8 +131,8 @@ function deposer(x, id, moi, jeton) {
 }
 
 function connexion() {
-  const r = UrlFetchApp.fetch(AUTH, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ email: COMPTE, password: MOT, returnSecureToken: true }), muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('Connexion à l’application refusée. Refaites le lien dans Direction, Réglages, Lien Gmail.');
+  const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(acces().k), { method: 'post', contentType: 'application/json', payload: JSON.stringify({ email: acces().c, password: acces().m, returnSecureToken: true }), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Connexion à l’application refusée. Refaites le lien : Direction, Réglages, Lien Gmail.');
   return JSON.parse(r.getContentText()).idToken;
 }
 
@@ -114,7 +148,7 @@ function champs(o) { return Object.fromEntries(Object.entries(o).map(([k, v]) =>
 
 /* « encore » : peut remplacer ce que ce programme a déjà écrit. Sinon, un mail déjà déposé n'est jamais touché. */
 function ecrire(chemin, o, jeton, encore) {
-  const r = UrlFetchApp.fetch(BASE + '/' + chemin + (encore ? '' : '?currentDocument.exists=false'), { method: 'patch', contentType: 'application/json', headers: { Authorization: 'Bearer ' + jeton }, payload: JSON.stringify({ fields: champs(o) }), muteHttpExceptions: true }), c = r.getResponseCode();
+  const r = UrlFetchApp.fetch('https://firestore.googleapis.com/v1/projects/' + PROJET + '/databases/(default)/documents/' + chemin + (encore ? '' : '?currentDocument.exists=false'), { method: 'patch', contentType: 'application/json', headers: { Authorization: 'Bearer ' + jeton }, payload: JSON.stringify({ fields: champs(o) }), muteHttpExceptions: true }), c = r.getResponseCode();
   if (c === 200 || !encore && c === 409) return;
   throw new Error('écriture refusée (' + c + ')');
 }
