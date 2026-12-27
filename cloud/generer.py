@@ -14,7 +14,7 @@ V = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(D.rglob("*")) if f.is
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; "
        "connect-src 'self' https://*.googleapis.com; base-uri 'none'; form-action 'self'")
-TETE = f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{CSP}"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">'
+TETE = f'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="{CSP}"><meta name="robots" content="noindex"><meta name="referrer" content="strict-origin"><link rel="icon" href="icone.png"><link rel="apple-touch-icon" href="icone.png">'
 SCRIPTS = f'<script src="config.js?v={V}"></script><script src="base.js?v={V}"></script>'
 
 
