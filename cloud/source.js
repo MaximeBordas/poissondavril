@@ -1,9 +1,8 @@
 /* Relie l'application à Firebase (comptes et données en ligne). Même contrat que web/local.js.
    La configuration (docs/config.js) est publique par nature : ce sont les règles cloud/firestore.rules qui protègent les données. */
-import '../web/lib/badges.js';
 import {initializeApp,deleteApp} from 'firebase/app';
-import {initializeAuth,setPersistence,browserSessionPersistence,browserLocalPersistence,inMemoryPersistence,onAuthStateChanged,signInWithEmailAndPassword,signOut,reauthenticateWithCredential,EmailAuthProvider,createUserWithEmailAndPassword,updatePassword,connectAuthEmulator} from 'firebase/auth';
-import {initializeFirestore,doc as fdoc,collection as fcol,query,where,orderBy,limit,onSnapshot,getDocFromServer,getDocsFromServer,setDoc,updateDoc,addDoc,writeBatch,runTransaction,FieldPath,Bytes,serverTimestamp,connectFirestoreEmulator} from 'firebase/firestore';
+import {initializeAuth,browserSessionPersistence,inMemoryPersistence,onAuthStateChanged,signInWithEmailAndPassword,signOut,reauthenticateWithCredential,EmailAuthProvider,createUserWithEmailAndPassword,updatePassword,connectAuthEmulator} from 'firebase/auth';
+import {initializeFirestore,doc as fdoc,collection as fcol,query,where,orderBy,limit,onSnapshot,getDocFromServer,getDocsFromServer,setDoc,updateDoc,addDoc,writeBatch,FieldPath,Bytes,serverTimestamp,connectFirestoreEmulator} from 'firebase/firestore';
 
 const $=i=>document.getElementById(i),CFG=window.FIREBASE,PAGE=document.documentElement.dataset.page;
 const VERSION=new URL(document.currentScript.src).search;
@@ -24,7 +23,7 @@ else if(!CFG){if(PAGE==='connexion'){$('f').hidden=true;$('aide').hidden=true;$(
 else demarrer();
 
 function demarrer(){
-const app=initializeApp(CFG),auth=initializeAuth(app,{persistence:[browserSessionPersistence,browserLocalPersistence]}),fs=initializeFirestore(app,{ignoreUndefinedProperties:true});
+const app=initializeApp(CFG),auth=initializeAuth(app,{persistence:browserSessionPersistence}),fs=initializeFirestore(app,{ignoreUndefinedProperties:true});
 const emu=a=>connectAuthEmulator(a,'http://127.0.0.1:9099',{disableWarnings:true});
 if(CFG.emulateur){emu(auth);connectFirestoreEmulator(fs,'127.0.0.1',8085)}
 const delai=(p,ms=10000)=>Promise.race([p,new Promise((_,non)=>setTimeout(()=>non({code:'unavailable'}),ms))]);
@@ -40,7 +39,7 @@ if(PAGE==='connexion'){
  afficheur($('mdp'));
  const stop=onAuthStateChanged(auth,async u=>{stop();if(u)try{await profil(u);location.replace('app.html')}catch{await signOut(auth)}});
  $('f').addEventListener('submit',async ev=>{ev.preventDefault();const b=$('f').querySelector('button:not(.voir)');if(b.disabled)return;b.disabled=true;montrer('');cacher($('mdp'),true);
-  try{await setPersistence(auth,browserSessionPersistence);const c=await signInWithEmailAndPassword(auth,adresse($('nom').value),$('mdp').value);moi=await profil(c.user);sessionStorage.setItem('arrivee',Date.now());await Promise.race([tracer('connexion'),new Promise(f=>setTimeout(f,2000))]);return location.replace(moi.role==='badgeuse'?'badgeuse.html':'app.html')}
+  try{const c=await signInWithEmailAndPassword(auth,adresse($('nom').value),$('mdp').value);moi=await profil(c.user);sessionStorage.setItem('arrivee',Date.now());await Promise.race([tracer('connexion'),new Promise(f=>setTimeout(f,2000))]);return location.replace('app.html')}
   catch(e){$('mdp').value='';montrer(dire(e));if(auth.currentUser)await signOut(auth).catch(()=>{})}b.disabled=false});
  return}
 
@@ -49,49 +48,7 @@ onAuthStateChanged(auth,async u=>{if(!u)return location.replace('./');if(ouvert)
  try{moi=await profil(u)}catch(e){if(e.dit)return sortir();ouvert=false;const p=document.querySelector('#vue p')||$('x');p.hidden=false;p.textContent=dire(e)+' Rechargez la page.';return}
  /* Compte désactivé par la direction : l'appareil est déconnecté aussitôt */
  onSnapshot(fdoc(fs,'comptes',u.uid),s=>{if(!s.metadata.fromCache&&!s.data()?.actif)sortir()},()=>sortir());
- if(moi.role==='badgeuse'!==(PAGE==='badgeuse'))return location.replace(moi.role==='badgeuse'?'badgeuse.html':'app.html');
- PAGE==='comptes'?comptes():PAGE==='badgeuse'?badgeuse():application()});
-
-/* ---------- Badgeuse : la tablette de l'entrée ----------
-   Elle ne lit que les prénoms et les badges. Le code part avec le badge dans la même transaction : ce sont les règles
-   qui le comparent, la tablette ne connaît aucun code. Une transaction n'attend pas le retour d'Internet : pas de badge en retard. */
-async function badgeuse(){
- /* La tablette reste connectée après un redémarrage */
- setPersistence(auth,browserLocalPersistence).catch(()=>{});
- const paris=o=>new Date().toLocaleString('sv-SE',{timeZone:'Europe/Paris',...o}),jour=()=>paris({dateStyle:'short'}),J=jour(),m=J.slice(0,7);
- const LIEUX=['Moussaillons','Matelots','Pirates','Volante','Cuisine','Direction'],MOT={in:'Arrivée',pause:'Pause',rep:'Fin de pause',out:'Départ',sec:'Changer de section'},FAIT={in:'Bonjour',pause:'Bonne pause',rep:'Bon retour',out:'Bonne soirée',sec:'C’est noté'};
- const SUITE={'':['in'],in:['pause','out','sec'],rep:['pause','out','sec'],pause:['rep','out'],out:['in']},hh=t=>+t.slice(0,2)+'h'+(t.slice(3)==='00'?'':t.slice(3));
- let L=[],B={},P=null,k='',sec='',code='',envoi=false,repos;const faux={},bloque={},elt=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},bouton=(x,c,f)=>{const b=elt('button',c,x);b.type='button';b.onclick=f;return b};
- const der=c=>B[c]?.t.at(-1),dit=t=>{$('dit').textContent=t;$('dit').hidden=!t};
- const liste=()=>{P=null;clearTimeout(repos);$('perso').hidden=true;$('noms').hidden=$('invite').hidden=false;dit(L.length?'':'Aucun prénom. La direction doit d’abord créer les codes : Direction, Équipe, Badges.');
-  $('noms').replaceChildren(...L.map(p=>{const d=der(p.c),b=bouton('','nom '+(d?.k||''),()=>ouvrir(p));b.append(elt('b','',p.n),elt('small','',!d?'':d.k==='out'?'Fini à '+hh(d.h):d.k==='pause'?'En pause depuis '+hh(d.h):'✓ Là'));return b}))};
- const attendre=()=>{clearTimeout(repos);repos=setTimeout(()=>{if(!envoi)liste()},30000)};
- const ouvrir=p=>{P=p;const S=SUITE[der(p.c)?.k||''];k=S.length===1||S[0]==='rep'?S[0]:'';sec=B[p.c]?.s||p.s||LIEUX[0];code='';dit('');$('noms').hidden=$('invite').hidden=true;$('perso').hidden=false;$('qui').textContent=p.n;personne();$('qui').focus()};
- const choix=(id,O,v,f)=>$(id).replaceChildren(...O.map(([x,t])=>{const b=bouton(t,'',()=>{f(x);personne()});b.setAttribute('aria-pressed',x===v);return b}));
- const personne=()=>{attendre();choix('actions',SUITE[der(P.c)?.k||''].map(x=>[x,MOT[x]]),k,x=>{k=x});$('ou').hidden=!['in','sec'].includes(k);choix('secs',LIEUX.map(x=>[x,x]),sec,x=>{sec=x});$('clavier').hidden=!k;points()};
- const points=()=>{$('points').textContent='●'.repeat(code.length)+'○'.repeat(4-code.length);$('points').setAttribute('aria-label',code.length+' chiffre'+(code.length>1?'s':'')+' sur 4')};
- const chiffre=x=>{if(envoi||!P||!k)return;attendre();dit('');code=x==='⌫'?code.slice(0,-1):(code+x).slice(0,4);points();if(code.length===4)envoyer()};
- const envoyer=async()=>{const p=P,r=Math.ceil(((bloque[p.c]||0)-Date.now())/1000);if(r>0){code='';points();return dit(`Trop de codes faux. Attendez ${r} secondes.`)}
-  envoi=true;dit('Un instant…');const id=J+'~'+p.c+'~'+fdoc(fcol(fs,'x')).id,s=['in','sec'].includes(k)?sec:B[p.c]?.s||sec,c=code,q=k;code='';points();
-  try{if(!navigator.onLine)throw{code:'unavailable'};await delai(runTransaction(fs,async t=>{t.set(fdoc(fs,'essais',id),{code:c});t.set(fdoc(fs,'mois',m,'badges',id),{date:J,c:p.c,n:p.n,s,k:q,quand:serverTimestamp()})},{maxAttempts:1}),15000);
-   faux[p.c]=0;liste();dit(`${FAIT[q]} ${p.n} ! ${q==='sec'?'Vous êtes maintenant : '+s:MOT[q]+' à '+hh(paris({timeStyle:'short'}))}.`);$('dit').dataset.bon=1;clearTimeout(repos);repos=setTimeout(()=>{delete $('dit').dataset.bon;if(!P)dit('')},6000)}
-  catch(e){delete $('dit').dataset.bon;if(e.code==='permission-denied'){if((faux[p.c]=(faux[p.c]||0)+1)>=3){faux[p.c]=0;bloque[p.c]=Date.now()+60000;tracer('badgeuse, 3 codes faux : '+p.n);dit('3 codes faux. Attendez 1 minute, ou demandez à la direction.')}else dit('Code faux. Recommencez.')}
-   else dit('Badge non enregistré : pas de connexion à Internet. Recommencez, ou prévenez la direction.')}
-  envoi=false};
- $('clavier').querySelectorAll('button').forEach(b=>b.onclick=()=>chiffre(b.textContent));$('annuler').onclick=liste;
- document.addEventListener('keydown',e=>{if(/^[0-9]$/.test(e.key))chiffre(e.key);else if(e.key==='Backspace')chiffre('⌫');else if(e.key==='Escape'&&P)liste()});
- /* Sortir demande le mot de passe du compte : personne ne ferme la badgeuse par erreur */
- $('out').onclick=()=>{$('fs').hidden=!$('fs').hidden;if(!$('fs').hidden)$('mdp').focus()};
- $('fs').addEventListener('submit',async ev=>{ev.preventDefault();try{if(await verif($('mdp').value))return sortir();montrer('Mot de passe incorrect.')}catch(e){montrer(dire(e))}$('mdp').value=''});
- const heure=()=>{$('heure').textContent=paris({timeStyle:'short'});$('jour').textContent=new Date().toLocaleDateString('fr-FR',{timeZone:'Europe/Paris',weekday:'long',day:'numeric',month:'long'});
-  /* Nouveau jour : la page se recharge, avec la dernière version */
-  if(jour()!==J&&!P&&!envoi&&navigator.onLine)location.reload()};heure();setInterval(heure,10000);
- const net=()=>{$('coupe').hidden=navigator.onLine};addEventListener('online',net);addEventListener('offline',net);net();
- const perdu=()=>dit('La connexion est interrompue. Rechargez la page.'),maj=()=>{if(!P&&!$('dit').dataset.bon)liste();else if(!P){const t=$('dit').textContent;liste();dit(t);repos=setTimeout(()=>{delete $('dit').dataset.bon;if(!P)dit('')},6000)}};
- document.querySelector('main').hidden=false;
- onSnapshot(fdoc(fs,'badgeuse','liste'),s=>{L=s.data()?.L||[];maj()},perdu);
- onSnapshot(query(fcol(fs,'mois',m,'badges'),where('date','==',J)),s=>{B=PLIER(s.docs.map(d=>d.data({serverTimestamps:'estimate'})))[J]||{};maj()},perdu)}
-
+ PAGE==='comptes'?comptes():application()});
 
 /* ---------- Données ---------- */
 function application(){
@@ -103,7 +60,7 @@ function application(){
   for(const k of['dej','gou'])if(d.ev&&k in d.ev)(r.ev??={})[k]=d.ev[k]&&garder(d.ev[k],'t','h','pu','en','pl','de','go');return r};
  const double=p=>{const s=p.split('/');return s[0]==='enfants'?['enfants','enfants_cuisine/'+s[1]]:s[0]==='mois'&&s[2]==='jours'?['jours',s[0]+'/'+s[1]+'/cuisine/'+s[3]]:null};
  const chemin=c=>!cuisine?c:c==='enfants'?'enfants_cuisine':c.replace(/^(mois\/[^/]+)\/jours$/,'$1/cuisine');
- const interdit=c=>moi.role!=='direction'&&/^(direction|prives|codes|badgeuse)$/.test(c)||cuisine&&(/^(pieces|reglages)$/.test(c)||/\/(feuilles|badges)$/.test(c));
+ const interdit=c=>moi.role!=='direction'&&/^(direction|prives)$/.test(c)||cuisine&&(/^(pieces|reglages)$/.test(c)||c.endsWith('/feuilles'));
  const vide={docs:[],size:0,empty:true,metadata:{fromCache:false,hasPendingWrites:false}};
  const objet=v=>v&&typeof v==='object'&&!Array.isArray(v);
  /* {ev:{a:{h:1}}} devient [chemin ev.a.h, 1] : les autres champs restent en place */
@@ -112,8 +69,7 @@ function application(){
  const doc=p=>{const i=p.lastIndexOf('/'),r=fdoc(fs,chemin(p.slice(0,i)),p.slice(i+1)),non=interdit(p.slice(0,i)),D=double(p),R=D&&fdoc(fs,D[1]);
   const lire=async()=>non?{...vide,exists:false,data:()=>undefined}:snap(await delai(getDocFromServer(r)));
   return{id:r.id,path:p,get:lire,
-   /* quand:'serveur' : l'heure est mise par le serveur */
-   set:async d=>{if(d.quand==='serveur')d={...d,quand:serverTimestamp()};const b=writeBatch(fs),m=p.startsWith('mois/')?{merge:true}:{};b.set(r,d,m);if(D)b.set(R,pourCuisine(D[0],d),m);await delai(b.commit())},
+   set:async d=>{const b=writeBatch(fs),m=p.startsWith('mois/')?{merge:true}:{};b.set(r,d,m);if(D)b.set(R,pourCuisine(D[0],d),m);await delai(b.commit())},
    update:async d=>{const b=writeBatch(fs),a=aplatir(d);if(!a.length)return;b.update(r,...a);if(D){const c=pourCuisine(D[0],d);if(Object.keys(c).length)b.set(R,c,{merge:true})}
     try{await delai(b.commit())}catch(e){if(/not-found|permission-denied/.test(e.code)&&!(await lire()).exists)throw{code:'invalid_argument'};throw e}},
    delete:async()=>{const b=writeBatch(fs);b.delete(r);if(D)b.delete(R);await delai(b.commit())},
@@ -144,7 +100,7 @@ function application(){
 
 /* ---------- Comptes : dans Direction, puis Comptes, et à l'adresse comptes.html ---------- */
 const PANNEAU=`<style>.cpt h2{margin-top:32px}.cpt h2:first-child{margin-top:0}.cpt p,.cpt form,.cpt ul{margin:12px 0 0}.cpt form{max-width:560px}.cpt label{display:block;margin-top:14px}.cpt label.c{display:flex;gap:10px;align-items:center}.cpt label.c input{width:24px;min-height:24px;flex:none;margin:0}.cpt .act{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.cpt ul{list-style:none;padding:0;border-top:1px solid var(--line)}.cpt li{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding:12px 0}.cpt pre{white-space:pre-wrap;font-size:14px}.cpt .rate{background:var(--redbg);color:var(--red);border-radius:12px;padding:12px 14px;font-weight:700}.cpt .bon{border:2px solid var(--sel);border-radius:12px;padding:12px 14px;font-weight:700}.cpt [hidden]{display:none}</style>
-<h2>Ajouter un compte</h2><form id="a"><label>Prénom, ou nom de la tablette<input id="nom" autocomplete="off" maxlength="60" required></label><label>Rôle<select id="role"><option value="equipe">Équipe des sections</option><option value="cuisine">Cuisine : menus et allergies seulement</option><option value="badgeuse">Badgeuse : la tablette de l’entrée</option><option value="direction">Direction : tout</option></select></label><label class="c"><input id="part" type="checkbox">Compte partagé par plusieurs personnes (une tablette de section, par exemple)</label><label>Mot de passe, 12 caractères au minimum<input id="mdp" type="password" autocomplete="new-password" required></label><div class="act"><button type="button" id="prop">Proposer un mot de passe</button><button class="m main">Créer le compte</button></div></form>
+<h2>Ajouter un compte</h2><form id="a"><label>Prénom, ou nom de la tablette<input id="nom" autocomplete="off" maxlength="60" required></label><label>Rôle<select id="role"><option value="equipe">Équipe des sections</option><option value="cuisine">Cuisine : menus et allergies seulement</option><option value="direction">Direction : tout</option></select></label><label class="c"><input id="part" type="checkbox">Compte partagé par plusieurs personnes (une tablette de section, par exemple)</label><label>Mot de passe, 12 caractères au minimum<input id="mdp" type="password" autocomplete="new-password" required></label><div class="act"><button type="button" id="prop">Proposer un mot de passe</button><button class="m main">Créer le compte</button></div></form>
 <p id="e" class="rate" role="alert" hidden></p><p id="ok" class="bon" role="status" hidden></p>
 <h2>Comptes existants</h2><ul id="L"></ul><p class="mut">Un compte désactivé perd aussitôt l’accès. Mot de passe oublié : désactivez le compte et créez-en un autre, avec l’initiale du nom.</p>
 <h2>Changer mon mot de passe</h2><form id="c"><label>Mot de passe actuel<input id="ancien" type="password" autocomplete="current-password" required></label><label>Nouveau mot de passe, 12 caractères au minimum<input id="neuf" type="password" autocomplete="new-password" required></label><div class="act"><button class="m main">Changer</button></div></form>
@@ -156,7 +112,7 @@ let espace=null;
 function panneau(neuf){
  if(espace){if(neuf)for(const i of['e','ok'])espace.querySelector('#'+i).hidden=true;return espace}
  const R=espace=document.createElement('div');R.className='cpt';R.innerHTML=PANNEAU;const $=i=>R.querySelector('#'+i);
- const RO={direction:'Direction',equipe:'Équipe',cuisine:'Cuisine',badgeuse:'Badgeuse'},voir=(t,id)=>{for(const i of['e','ok']){const x=$(i);x.textContent=i===id?t:'';x.hidden=i!==id}if(R.isConnected)$(id).scrollIntoView({block:'center'})},bon=t=>voir(t,'ok'),rate=e=>voir(dire(e),'e');
+ const RO={direction:'Direction',equipe:'Équipe',cuisine:'Cuisine'},voir=(t,id)=>{for(const i of['e','ok']){const x=$(i);x.textContent=i===id?t:'';x.hidden=i!==id}if(R.isConnected)$(id).scrollIntoView({block:'center'})},bon=t=>voir(t,'ok'),rate=e=>voir(dire(e),'e');
  onSnapshot(fcol(fs,'comptes'),s=>$('L').replaceChildren(...s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>b.actif-a.actif||a.nom.localeCompare(b.nom,'fr')).map(c=>{
   const l=document.createElement('li'),t=document.createElement('span'),n=document.createElement('b'),i=document.createElement('span');n.textContent=c.nom+(c.id===moi.uid?' (vous)':'');i.className='mut';i.textContent=RO[c.role]+(c.partage?', compte partagé':'')+(c.actif?'':', désactivé');t.append(n,document.createElement('br'),i);l.append(t);
   if(c.id!==moi.uid){const b=document.createElement('button');b.className=c.actif?'d':'';b.textContent=c.actif?'Désactiver':'Réactiver';b.setAttribute('aria-label',b.textContent+' : '+c.nom);
