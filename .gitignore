@@ -10,3 +10,4 @@ cloud/base.js
 !cloud/package.json
 !firebase.json
 !cloud/package-lock.json
+docs/actus.json

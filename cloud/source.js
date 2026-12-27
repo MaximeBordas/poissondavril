@@ -60,7 +60,7 @@ function application(){
   for(const k of['dej','gou'])if(d.ev&&k in d.ev)(r.ev??={})[k]=d.ev[k]&&garder(d.ev[k],'t','h','pu','en','pl','de','go');return r};
  const double=p=>{const s=p.split('/');return s[0]==='enfants'?['enfants','enfants_cuisine/'+s[1]]:s[0]==='mois'&&s[2]==='jours'?['jours',s[0]+'/'+s[1]+'/cuisine/'+s[3]]:null};
  const chemin=c=>!cuisine?c:c==='enfants'?'enfants_cuisine':c.replace(/^(mois\/[^/]+)\/jours$/,'$1/cuisine');
- const interdit=c=>cuisine&&(/^(pieces|reglages)$/.test(c)||c.endsWith('/feuilles'));
+ const interdit=c=>moi.role!=='direction'&&/^(direction|prives)$/.test(c)||cuisine&&(/^(pieces|reglages)$/.test(c)||c.endsWith('/feuilles'));
  const vide={docs:[],size:0,empty:true,metadata:{fromCache:false,hasPendingWrites:false}};
  const objet=v=>v&&typeof v==='object'&&!Array.isArray(v);
  /* {ev:{a:{h:1}}} devient [chemin ev.a.h, 1] : les autres champs restent en place */
@@ -81,13 +81,15 @@ function application(){
  const TAILLE=9e5,TYPES=['application/pdf','image/jpeg','image/png','image/webp'];
  const alleger=async f=>{let i;try{i=await createImageBitmap(f)}catch{throw{code:'unsupported_type',message:'L’image ne peut pas être lue.'}}
   const k=Math.min(1,2000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);return new Promise((ok,non)=>c.toBlob(b=>b?ok(b):non({code:'unsupported_type'}),'image/jpeg',.82))};
+ /* « prives~… » : document que seule la direction peut lire */
+ const lieu=id=>id.startsWith('prives~')?['prives',id.slice(7)]:['fichiers',id];
  const assets={upload:async(f,o)=>{let type=o?.type||f.type,b=f;if(!TYPES.includes(type))throw{code:'unsupported_type'};if(type!=='application/pdf'){b=await alleger(f);type='image/jpeg'}
    const t=new Uint8Array(await b.arrayBuffer());if(type==='application/pdf'&&String.fromCharCode(...t.slice(0,5))!=='%PDF-')throw{code:'unsupported_type',message:'Ce n’est pas un PDF.'};
-   const r=fdoc(fcol(fs,'fichiers')),n=Math.ceil(t.length/TAILLE);for(let i=0;i<n;i++)await delai(setDoc(fdoc(fs,'fichiers',r.id,'morceaux',String(i)),{o:Bytes.fromUint8Array(t.slice(i*TAILLE,(i+1)*TAILLE))}),60000);
-   await delai(setDoc(r,{type,n,par:moi.nom}));return{id:r.id}},
-  delete:async id=>{const r=fdoc(fs,'fichiers',id),s=await delai(getDocFromServer(r));if(!s.exists())return;const b=writeBatch(fs);for(let i=0;i<s.data().n;i++)b.delete(fdoc(fs,'fichiers',id,'morceaux',String(i)));b.delete(r);await delai(b.commit())}};
- const url=async id=>{const s=await delai(getDocFromServer(fdoc(fs,'fichiers',id))),d=s.data();if(!d||!TYPES.includes(d.type))throw{code:'invalid_argument'};
-  const M=await Promise.all(Array.from({length:d.n},(_,i)=>delai(getDocFromServer(fdoc(fs,'fichiers',id,'morceaux',String(i))),60000)));return URL.createObjectURL(new Blob(M.map(m=>m.data().o.toUint8Array()),{type:d.type}))};
+   const G=o?.prive?'prives':'fichiers',r=fdoc(fcol(fs,G)),n=Math.ceil(t.length/TAILLE);for(let i=0;i<n;i++)await delai(setDoc(fdoc(fs,G,r.id,'morceaux',String(i)),{o:Bytes.fromUint8Array(t.slice(i*TAILLE,(i+1)*TAILLE))}),60000);
+   await delai(setDoc(r,{type,n,par:moi.nom}));return{id:(o?.prive?'prives~':'')+r.id}},
+  delete:async id=>{const r=fdoc(fs,...lieu(id)),s=await delai(getDocFromServer(r));if(!s.exists())return;const b=writeBatch(fs);for(let i=0;i<s.data().n;i++)b.delete(fdoc(fs,...lieu(id),'morceaux',String(i)));b.delete(r);await delai(b.commit())}};
+ const url=async id=>{const s=await delai(getDocFromServer(fdoc(fs,...lieu(id)))),d=s.data();if(!d||!TYPES.includes(d.type))throw{code:'invalid_argument'};
+  const M=await Promise.all(Array.from({length:d.n},(_,i)=>delai(getDocFromServer(fdoc(fs,...lieu(id),'morceaux',String(i))),60000)));return URL.createObjectURL(new Blob(M.map(m=>m.data().o.toUint8Array()),{type:d.type}))};
 
  window.LOCAL={nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:t=>tracer(t||'données exportées'),url,comptes:moi.role==='direction'?panneau:null};
  const ns={db:{doc,collection:col},user:{canEdit:async()=>moi.role==='direction',isOwner:async()=>moi.role==='direction'},assets:cuisine?null:assets,

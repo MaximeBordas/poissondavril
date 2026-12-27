@@ -1,9 +1,11 @@
-# À chaque envoi sur main, le dossier docs/ est publié sur https://creche-poissondavril.web.app
+# À chaque envoi sur main, et chaque matin pour les actualités, le dossier docs/ est publié sur https://creche-poissondavril.web.app
 name: Publier sur Firebase
 on:
   push:
     branches: [main]
-    paths: [docs/**, firebase.json, .firebaserc, .github/workflows/firebase.yml]
+    paths: [docs/**, cloud/actus.py, firebase.json, .firebaserc, .github/workflows/firebase.yml]
+  schedule:
+    - cron: '17 4 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Titres et liens d'actualités pour Direction
+      - run: python3 cloud/actus.py
+        continue-on-error: true
       # Aucune clé secrète : Google reconnaît ce dépôt, sur la branche main seulement (cloud/relier-github.sh)
       - uses: google-github-actions/auth@v3
         with:

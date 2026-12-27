@@ -40,6 +40,12 @@ service cloud.firestore {
       allow delete: if direction();
       match /morceaux/{n} { allow read, create: if equipe(); allow delete: if direction(); }
     }
+    // Direction seulement : arrêts de travail, événements, et leurs documents
+    match /direction/{id} { allow read, write: if direction(); }
+    match /prives/{id} {
+      allow read, write: if direction();
+      match /morceaux/{n} { allow read, write: if direction(); }
+    }
     match /menus/{jour} {
       allow read: if tous();
       allow create, update: if role(['direction', 'cuisine']);
