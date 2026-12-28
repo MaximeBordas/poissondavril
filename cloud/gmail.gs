@@ -7,14 +7,14 @@
 /* Seule destination possible : même avec une fausse adresse, les mails ne peuvent pas partir ailleurs */
 const PROJET = 'poissonavril';
 let ACCES;
-const acces = () => ACCES || (ACCES = JSON.parse(PropertiesService.getUserProperties().getProperty('acces') || 'null') || {});
+function acces() { return ACCES || (ACCES = JSON.parse(PropertiesService.getUserProperties().getProperty('acces') || 'null') || {}); }
 
 function doGet() {
   /* Redemande l'accord si une case n'a pas été cochée chez Google */
   ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   return HtmlService.createHtmlOutput(PAGE).setTitle('Connecter Gmail').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
-const quiSuisJe = () => Session.getEffectiveUser().getEmail();
+function quiSuisJe() { return Session.getEffectiveUser().getEmail(); }
 
 /* Appelé par la page, après « Oui, relier ». Les mails des 30 derniers jours d'abord, puis les nouveaux toutes les 10 minutes */
 function relier(a) {
