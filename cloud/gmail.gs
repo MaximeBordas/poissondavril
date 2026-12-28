@@ -1,59 +1,30 @@
 /* Poisson d'Avril : dépose dans l'application les nouveaux mails qui parlent d'une absence ou d'un document.
-   Programme Google Apps Script, publié en application web « exécutée en tant qu'utilisateur qui y accède ».
-   Le bouton « Connecter Gmail » de l'application ouvre cette page : chaque personne donne accès à son propre Gmail.
+   Programme Google Apps Script, installé dans le compte Gmail de la crèche : lancer « installer » une seule fois.
    Ce programme lit les mails. Il n'en envoie pas, n'en modifie pas et n'en supprime pas.
-   Il ne contient aucun mot de passe : l'accès à l'application arrive dans l'adresse, après le #, et reste
-   dans les réglages privés de la personne qui a donné son accord. */
-/* Seule destination possible : même avec une fausse adresse, les mails ne peuvent pas partir ailleurs */
-const PROJET = 'poissonavril';
-let ACCES;
-function acces() { return ACCES || (ACCES = JSON.parse(PropertiesService.getUserProperties().getProperty('acces') || 'null') || {}); }
+   Il fabrique lui-même son mot de passe et le garde dans les réglages privés de ce compte Google.
+   Tant que la direction n'a pas touché « Accepter le lien » dans l'application, il ne peut rien y déposer. */
+const SITE = 'https://creche-poissondavril.web.app/config.js', PROJET = 'poissonavril';
+const AUTH = 'https://identitytoolkit.googleapis.com/v1/accounts:';
 
-function doGet() {
-  /* Redemande l'accord si une case n'a pas été cochée chez Google */
-  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
-  return HtmlService.createHtmlOutput(PAGE).setTitle('Connecter Gmail').addMetaTag('viewport', 'width=device-width, initial-scale=1');
-}
-function quiSuisJe() { return Session.getEffectiveUser().getEmail(); }
-
-/* Appelé par la page, après « Oui, relier ». Les mails des 30 derniers jours d'abord, puis les nouveaux toutes les 10 minutes */
-function relier(a) {
-  if (!a || !a.k || !a.c || !a.m) throw new Error('Adresse incomplète. Recommencez depuis l’application.');
+/* Les mails des 30 derniers jours d'abord, puis les nouveaux toutes les 10 minutes */
+function installer() {
   const m = PropertiesService.getUserProperties();
-  ACCES = { k: a.k, c: a.c, m: a.m };
-  connexion();
-  m.setProperty('acces', JSON.stringify(ACCES));
+  if (!m.getProperty('acces')) {
+    const c = 'lien-gmail-' + Utilities.getUuid().slice(0, 5) + '@creche.invalid', p = Utilities.getUuid() + Utilities.getUuid();
+    const r = auth('signUp', c, p);
+    m.setProperties({ acces: JSON.stringify({ c, p }), numero: r.localId });
+  }
   if (!m.getProperty('depuis')) m.setProperty('depuis', String(Date.now() - 30 * 864e5));
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('relever').timeBased().everyMinutes(10).create();
+  console.log('Installé. Numéro à accepter dans l’application : ' + m.getProperty('numero'));
   relever();
-  return true;
 }
 
 function arreter() {
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  PropertiesService.getUserProperties().deleteProperty('acces');
+  console.log('Le lien est arrêté.');
 }
-
-const PAGE = `<!doctype html><html lang="fr"><style>body{font:18px/1.5 system-ui,sans-serif;color:#22343c;background:#fbfbf8;max-width:520px;margin:0 auto;padding:32px 20px}h1{font-size:26px}button{font:inherit;font-weight:700;min-height:52px;padding:10px 22px;border:0;border-radius:14px;background:#3c6a70;color:#fff;cursor:pointer}b{overflow-wrap:anywhere}.p{font-size:16px;color:#51646c}</style>
-<h1>Poisson d’Avril et Gmail</h1><div id="z" role="status">Un instant…</div>
-<script>
-const z = document.getElementById('z'), dire = (...L) => z.replaceChildren(...L.map(([t, x, c]) => { const e = document.createElement(t); e.textContent = x; if (c) e.className = c; return e }));
-let a = null;
-const rate = e => dire(['p', '🚨 ' + (e && e.message || 'Google n’a pas répondu.')], ['p', 'Revenez dans l’application et recommencez.']);
-google.script.url.getLocation(l => {
-  try { a = JSON.parse(atob(decodeURIComponent(l.hash))) } catch (e) {}
-  if (!a) return dire(['p', '✓ Google a bien votre accord.'], ['p', 'Dernière étape : revenez dans l’application et touchez « Terminer ».']);
-  google.script.run.withFailureHandler(rate).withSuccessHandler(mail => {
-    dire(['p', 'Relier ce Gmail à l’application ?'], ['p', ''], ['button', 'Oui, relier'], ['p', 'Ce n’est pas le Gmail de la crèche ? Fermez cette page. Ouvrez l’application dans une fenêtre privée (Ctrl + Maj + N), puis touchez de nouveau « Connecter Gmail ».', 'p']);
-    const b = document.createElement('b'); b.textContent = mail; z.children[1].append(b);
-    z.querySelector('button').onclick = () => {
-      dire(['p', 'Je cherche les mails des 30 derniers jours… Cela peut prendre quelques minutes. Laissez cette page ouverte.']);
-      google.script.run.withFailureHandler(rate).withSuccessHandler(() => dire(['p', '✓ C’est relié.'], ['p', 'Vous pouvez fermer cette page. Les mails sont dans l’application : Direction, Enfants, Messages.'])).relier(a);
-    };
-  }).quiSuisJe();
-});
-</script></html>`;
 
 const MOTS = /absen|malad|fievre|gastro|varicelle|bronchi|otite|vomi|contagi|hopital|urgences|conges?\b|vacances|ordonnance|doliprane|medicament|certificat|justificatif|vaccin|rendez-vous|\brdv\b|(sera|viendra|vient|pourra) pas|n'ira pas|reste(ra)? a la maison/;
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
@@ -85,6 +56,13 @@ function relever() {
     }
     const M = T.flatMap(t => t.getMessages()).map(x => ({ x, d: x.getDate().getTime(), id: x.getId() })).filter(o => o.d > depuis - 36e5 && !faits.includes(o.id)).sort((a, b) => a.d - b.d);
     const jeton = connexion();
+    try {
+      ecrire('courrier/etat', { quand: new Date().toISOString(), reste: true }, jeton, true);
+    } catch (e) {
+      /* Aucun mail n'est essayé avant l'accord de la direction */
+      if (!/\(403\)/.test(e.message)) throw e;
+      return console.log('En attente de « Accepter le lien » dans l’application : Direction, Réglages, Lien Gmail.');
+    }
     let coupe = false;
     for (const o of M) {
       if (Date.now() - debut > 24e4) { coupe = true; break }
@@ -130,10 +108,15 @@ function deposer(x, id, moi, jeton) {
   return true;
 }
 
+function auth(quoi, email, password) {
+  const cle = (UrlFetchApp.fetch(SITE, { method: 'get' }).getContentText().match(/apiKey:\s*"([^"]+)"/) || [])[1];
+  const r = UrlFetchApp.fetch(AUTH + quoi + '?key=' + cle, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ email, password, returnSecureToken: true }), muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Connexion à l’application refusée (' + r.getResponseCode() + ').');
+  return JSON.parse(r.getContentText());
+}
 function connexion() {
-  const r = UrlFetchApp.fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(acces().k), { method: 'post', contentType: 'application/json', payload: JSON.stringify({ email: acces().c, password: acces().m, returnSecureToken: true }), muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('Connexion à l’application refusée. Refaites le lien : Direction, Réglages, Lien Gmail.');
-  return JSON.parse(r.getContentText()).idToken;
+  const a = JSON.parse(PropertiesService.getUserProperties().getProperty('acces'));
+  return auth('signInWithPassword', a.c, a.p).idToken;
 }
 
 function valeur(v) {
