@@ -101,6 +101,7 @@ const demarrer=async()=>{
  if(PLAN&&LOC?.role!=='cuisine')abonnerEquipe();
  if(LOC?.role!=='cuisine')db.doc('reglages/codes').onSnapshot(s=>{codesH=s.exists?s.data().p||{}:{};for(const c in bloqueB)delete bloqueB[c];rendre()},()=>{});
  if(LOC?.role!=='cuisine')db.doc('mois/codes/feuilles/perdus').onSnapshot(s=>{perdus=s.exists?s.data().p||{}:{};rendre();majVues()},()=>{});
+ if(LOC?.role!=='cuisine'){db.doc(NETP).onSnapshot(s=>{netD=s.exists?s.data().L||{}:{};rendre()},()=>{});db.doc('reglages/nettoyage').onSnapshot(s=>{netR=s.exists?s.data():{};rendre()},()=>{})}
  lireDoss().then(()=>doss&&rendre());
  if(DIRP){db.collection('direction').onSnapshot(s=>{recu1('direction',s);dirD=s.docs.map(d=>({...d.data(),id:d.id}));rendre()},()=>{});chargerActus()}
  /* En ligne, l'écran des messages apparaît quand le lien Gmail a déposé quelque chose */
@@ -112,7 +113,7 @@ const demarrer=async()=>{
 let menus={};
 /* Ce qui est arrivé du serveur : la sauvegarde attend que tout y soit */
 const arrives=new Set(),recu1=(n,s)=>{if(!s.metadata.fromCache)arrives.add(n)};
-const HS=s=>s==='Cuisine'||s==='Direction';
+const HS=s=>s==='Cuisine'||s==='Direction'||s==='Nettoyage';
 const MENU=[['Moussaillons',[['m_pu','Purée'],['m_de','Dessert'],['m_go','Goûter']]],['Matelots et Pirates',[['en','Entrée'],['pl','Plat'],['de','Dessert'],['go','Goûter']]]];
 const ALG=['gluten','lait','œuf','arachide','fruits à coque','poisson','crustacés','mollusques','soja','sésame','céleri','moutarde','lupin','sulfites'];
 /* Aliments à toucher : [nom, image, allergènes habituels]. Ajouter une ligne ici pour un nouvel aliment. */
@@ -300,6 +301,44 @@ const REGLES=()=>{const p=places();return[
  ['🧑','Qui compte ?','Les professionnels qui sont auprès des enfants. Un apprenti compte seulement s’il a déjà une des qualifications demandées.'],
  ['🧱','Nombre d’enfants',p?`${p} places. Jusqu’à ${surn()} enfants en même temps (115 %), si l’encadrement suit et si la semaine ne dépasse pas 100 % de la capacité.`:'Jusqu’à 115 % des places autorisées en même temps, si l’encadrement suit et si la semaine ne dépasse pas 100 % de la capacité. Nombre de places à écrire dans Réglages.'],
  ['📜','Diplômes','À partir du 1er janvier 2027 : au moins 1 professionnel de catégorie 1, en équivalent temps plein, pour 10 places.'+(p?` Pour ${p} places : ${String(Math.round(p/5)/2).replace('.',',')} temps plein.`:'')]]};
+/* ---------- Nettoyage : lits, jouets, locaux ----------
+   mois/nettoyage/feuilles/dernier (l'équipe peut y écrire) garde la dernière fois de chaque tâche : L = { tâche: { d, h, p, av } }, av = la fois d'avant.
+   mois/<mois>/feuilles/<date>~Nettoyage garde le détail du jour, pour l'impression : n = { tâche~heure: { n, h, p } }.
+   reglages/nettoyage = { L: tâches, lits: fréquence } dès que la direction a changé la liste ci-dessous, qui est une proposition. */
+const NETP='mois/nettoyage/feuilles/dernier';let netD={},netR={};
+const GN=[['Lits','🛏️'],['Jouets','🧸'],['Locaux','🧼']],FQ={jour:'Chaque jour',semaine:'Chaque semaine',mois:'Chaque mois'};
+const NET0=[['couch-mat','Lits','Couchettes et draps des Matelots','semaine'],['couch-pir','Lits','Couchettes et draps des Pirates','semaine'],['matelas','Lits','Tapis et matelas de change','jour'],
+ ['j-bouche','Jouets','Jouets mis à la bouche','jour'],['j-tapis','Jouets','Tapis d’éveil','jour'],['j-mou','Jouets','Jouets des Moussaillons','semaine'],['j-mat','Jouets','Jouets des Matelots','semaine'],['j-pir','Jouets','Jouets des Pirates','semaine'],['j-tissu','Jouets','Doudous et jouets en tissu','semaine'],['j-motri','Jouets','Gros jeux et motricité','semaine'],
+ ['l-tables','Locaux','Tables et chaises hautes','jour'],['l-change','Locaux','Plans de change','jour'],['l-wc','Locaux','Toilettes, pots et lavabos','jour'],['l-sols','Locaux','Sols','jour'],['l-poign','Locaux','Poignées de porte','jour'],['l-poub','Locaux','Poubelles vidées','jour'],['l-frigo','Locaux','Frigo des biberons','semaine']].map(([k,g,n,f])=>({k,g,n,f}));
+const listeN=()=>Array.isArray(netR.L)?netR.L:NET0,rangF=t=>Object.keys(FQ).indexOf(t.f);
+const tachesN=()=>[...kids.filter(k=>k.section==='Moussaillons'&&!(k.debut&&k.debut>auj())&&!(k.fin&&k.fin<auj())).map(k=>({k:'lit-'+k.id,g:'Lits',n:'Lit de '+k.prenom+' '+(k.nom[0]||'')+'.',f:netR.lits||'semaine',lit:true})),...listeN()];
+/* Fait pour cette période : le jour même, la semaine ou le mois en cours */
+const faitN=t=>{const x=netD[t.k],a=auj();return x?.d&&(t.f==='jour'?x.d===a:t.f==='mois'?x.d.slice(0,7)===a.slice(0,7):x.d>=semaine(a)[0])?x:null};
+/* Pour la direction, après 16 h : ce qui est quotidien, et le vendredi ce qui est à la semaine. Rien tant que l'onglet n'a jamais servi */
+const resteN=()=>{const j=D(auj()).getDay();return S.date!==auj()||now()<'16:00'||!j||j>5||fermeLe(auj())||!Object.keys(netD).length?0:tachesN().filter(t=>!faitN(t)&&(t.f==='jour'||j===5&&t.f==='semaine')).length};
+const quandN=x=>(x.d===auj()?'à '+h(x.h):'le '+D(x.d).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'}))+(x.p?' par '+x.p:'');
+const jourN=(p,d)=>ecrire(mois(d)+'/feuilles/'+d+'~Nettoyage',{date:d,section:'Nettoyage'},{n:p});
+const noterN=async L=>{if(!L.length)return;const d=auj(),t=now(),p=qui,av=Object.fromEntries(L.map(x=>{const v=netD[x.k];return[x.k,v?.d?{d:v.d,h:v.h,p:v.p}:null]}));
+ await jourN(Object.fromEntries(L.map(x=>[x.k+'~'+t.replace(':',''),{n:x.n,h:t,p}])),d);await ecrire(NETP,{section:'Nettoyage'},{L:Object.fromEntries(L.map(x=>[x.k,{d,h:t,p,av:av[x.k]}]))});
+ toast(L.length>1?L.length+' lits notés faits':x1(L[0].n)+' : fait',()=>annulerN(L))},x1=s=>s[0].toUpperCase()+s.slice(1);
+const annulerN=async L=>{const G={},P={};for(const t of L){const x=netD[t.k];if(!x?.d)continue;(G[x.d]??={})[t.k+'~'+x.h.replace(':','')]=null;P[t.k]=x.av?{...x.av,av:null}:{d:null,h:null,p:null,av:null}}
+ if(!Object.keys(P).length)return;for(const d in G)await jourN(G[d],d);await ecrire(NETP,{section:'Nettoyage'},{L:P});toast('Note annulée')};
+const netVoir=t=>{const x=faitN(t);F={m:'net',t};ouvrir('🧹 '+t.n,`<p><b>✓ Fait ${esc(quandN(x))}.</b></p><p class="mut">${FQ[t.f]}</p>`,'<button data-a="netAnnule">C’était une erreur</button><button class="main" data-a="netRefaire">Refait maintenant</button>')};
+const tuileN=t=>{const x=faitN(t),v=netD[t.k];return`<button class="net${x?' fait':''}" data-a="netFait" data-v="${esc(t.k)}"><span class="ck" aria-hidden="true">${S.netEd?'✏️':x?'✓':''}</span><span><b>${esc(t.n)}</b><small>${S.netEd?FQ[t.f]:x?'Fait '+esc(quandN(x)):(t.f==='jour'?'À faire aujourd’hui':t.f==='mois'?'À faire ce mois-ci':'À faire cette semaine')+(v?.d&&t.f!=='jour'?', dernier '+esc(D(v.d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})):'')}</small></span></button>`};
+const faitsN=()=>Object.values(feuilles.Nettoyage?.n||{}).filter(Boolean).sort((a,b)=>a.h.localeCompare(b.h));
+const vueNet=()=>{const L=faitsN(),li=L.length?`<ul class="lst">${L.map(x=>`<li><span>${esc(x.n)}</span><span class="mut">${h(x.h)}${x.p?', '+esc(x.p):''}</span></li>`).join('')}</ul>`:'<p class="mut">Rien de noté ce jour-là.</p>',imp='<button data-a="netPdf">🖨️ Imprimer le mois</button>';
+ if(S.date!==auj())return`<h2>Ce qui a été nettoyé</h2>${li}<div class="row">${imp}</div>`;
+ const T0=tachesN();
+ return`${S.netEd?'<p class="menu"><b>Touchez une ligne pour la changer.</b> Les lits des bébés suivent la liste des enfants.</p>':'<p>Touchez ce qui vient d’être nettoyé : l’heure et votre prénom sont gardés.</p>'}${GN.map(([g,e])=>{const l=T0.filter(t=>t.g===g).sort((a,b)=>(b.lit?1:0)-(a.lit?1:0)||rangF(a)-rangF(b)),n=l.filter(t=>!faitN(t)).length,b=l.filter(t=>t.lit&&!faitN(t)).length;
+  return l.length?`<section><div class="tete"><h2>${e} ${g}</h2><b class="${n?'mut':'okn'}">${n?`Reste ${n} sur ${l.length}`:'✓ Tout est fait'}</b></div>${b>1&&!S.netEd?`<button data-a="netLits">✓ Tous les lits des bébés (${b})</button>`:''}<div class="nets">${l.map(tuileN).join('')}</div></section>`:''}).join('')}
+ <div class="row">${S.netEd?'<button data-a="netAj">➕ Ajouter une ligne</button><button class="main" data-a="netEd">Terminé</button>':imp+(peut?'<button data-a="netEd">✏️ Modifier la liste</button>':'')}</div>${L.length&&!S.netEd?`<details data-det="net" ${detOuv.has('net')?'open':''}><summary>Tout ce qui a été fait aujourd’hui (${L.length})</summary>${li}</details>`:''}`};
+/* Direction : changer la liste */
+const netForm=t=>{F={m:'netF',t};const o=(L,v)=>L.map(([a,b])=>`<option value="${a}" ${a===v?'selected':''}>${b}</option>`).join('');
+ ouvrir(t?.lit?'🛏️ Lits des bébés':t?'✏️ Modifier la ligne':'➕ Ajouter une ligne',`${t?.lit?'<p>Ce choix vaut pour tous les lits des bébés.</p>':`<label>Quoi nettoyer ?<input id="n_n" maxlength="60" autocomplete="off" value="${esc(t?.n)}"></label><label>Où ranger cette ligne ?<select id="n_g">${o(GN.map(g=>[g[0],g[0]]),t?.g||'Jouets')}</select></label>`}<label>Combien de fois ?<select id="n_f">${o(Object.entries(FQ),t?.f||'jour')}</select></label>`,(t&&!t.lit?'<button class="danger" data-a="netSup">Enlever</button>':'')+'<button data-a="fermer">Annuler</button><button class="main" data-a="netOk">Enregistrer</button>')};
+const netOk=async sup=>{const t=F.t,f=$('n_f').value;if(t?.lit){fermer();await ecrire('reglages/nettoyage',{},{lits:f});return toast('Enregistré')}
+ const n=$('n_n').value.trim();if(!sup&&!n)return bloc('Écrivez ce qu’il faut nettoyer.','n_n');const y={k:t?.k||'t-'+uid(),g:$('n_g').value,n,f},L=sup?listeN().filter(x=>x.k!==t.k):t?listeN().map(x=>x.k===t.k?y:x):[...listeN(),y];fermer();await ecrire('reglages/nettoyage',{},{L});toast(sup?'Ligne enlevée':'Enregistré')};
+const netPdf=async()=>{const m=S.date.slice(0,7);let L;try{L=await lireMois(m,'feuilles')}catch{return toast('La connexion ne répond pas. Recommencez.')}
+ return tableau('nettoyage, '+D(m+'-01').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}),['Date','Heure','Nettoyé','Par'],L.filter(f=>f.section==='Nettoyage').sort((a,b)=>a.date.localeCompare(b.date)).flatMap(f=>Object.values(f.n||{}).filter(Boolean).sort((a,b)=>a.h.localeCompare(b.h)).map(x=>[dfr(f.date),h(x.h),x.n,x.p])),'Nettoyage '+m)};
 /* ---------- Écrans ---------- */
 const nom=(k,court)=>`<span class="nm ${k.sexe==='F'||k.sexe==='G'?k.sexe:''}">${k.sexe==='F'||k.sexe==='G'?`<b role="img" aria-label="${k.sexe==='F'?'Fille':'Garçon'}">${k.sexe}</b>`:''}<span>${esc(k.prenom)} <small>${esc(court?k.nom[0]+'.':k.nom)}</small></span></span>`;
 const secC=s=>'style="--c:'+SEC.find(x=>x[0]===s)[2]+'"',secP=s=>`<span class="sc" ${secC(s)}>${SEC.find(x=>x[0]===s)[1]} ${s}</span>`;
@@ -322,11 +361,16 @@ const quiForm=cb=>{F={m:'qui',cb};ouvrir('Qui note ?',`<p>Choisissez votre prén
 const avecQui=cb=>qui?cb():quiForm(cb);
 const choisirQui=n=>{qui=n;if(!HS(S.sec)&&!Object.values(feuilles[S.sec]?.eq||{}).includes(n))patchF({eq:{[cleA(n)]:n}}).catch(()=>{});const f=F;if(f?.m==='qui'){f.cb?.();if(F===f)fermer()}else rendre(true)};
 const auteur=v=>v.qp?`<br><span class="par">par ${esc(v.qp)}${v.mp?', modifié par '+esc(v.mp):''}</span>`:'';
+const equipeB=()=>{if(S.date!==auj())return'';const n=comptesB().filter(([,x])=>x.s===S.sec||x.s==='Volante').length;return n?' : '+n+' là':''};
 const vueSection=()=>{const L=liste(),o={pres:0,att:1,parti:2,abs:3},f=feuilles[S.sec]||{};L.sort((a,b)=>o[etat(a)]-o[etat(b)]);
- return `${noms()}<label>Infos pour l’équipe<textarea id="infos" rows="1" style="min-height:44px">${esc(f.infos)}</textarea></label>${signe(f)?`<p class="par">Ont rempli aujourd’hui : ${esc(signe(f))}</p>`:''}${vueEnc()}${auMenu(S.sec)}${vueRisques(L.filter(k=>etat(k)!=='abs'))}
+ const e=S.date===auj()?encadrement():null,b=equipeB(),plie=(k,t,c)=>c?`<details class="pli" data-det="${k}" ${detOuv.has(k)?'open':''}><summary>${t}</summary>${c}</details>`:'',info=`<label>Infos pour l’équipe<textarea id="infos" rows="1" style="min-height:44px">${esc(f.infos)}</textarea></label>`;
+ /* Les enfants d'abord : équipe, menu et infos se déplient ; ce qui est urgent reste toujours visible */
+ return `${noms()}${e&&(e.manque||e.trop)?etatEnc():''}${vueRisques(L.filter(k=>etat(k)!=='abs'))}${f.infos?info:''}
+ <div class="plis">${plie('eq','👥 Équipe et badges'+b,vueEnc())}${plie('mn','🧑‍🍳 Menu du jour',auMenu(S.sec))}${f.infos?'':plie('inf','📝 Laisser une info',info)}</div>
  <h2>Noter pour le groupe</h2><div class="grp">${[['dej','🍽️','Déjeuner'],['gou','🍓','Goûter'],['sieste','😴','Sieste'],['change','🧷','Changes'],['acti','🎨','Activité']].map(x=>`<button class="big" data-a="groupe" data-v="${x[0]}"><span>${x[1]}</span>${x[2]}</button>`).join('')}</div>
- <div class="cle"><h2>Les enfants du jour</h2><span class="nm F"><b>F</b>Fille</span><span class="nm G"><b>G</b>Garçon</span></div>${L.length?`<div class="kids">${L.map(carte).join('')}</div>`:`<p class="mut">Aucun enfant prévu ce jour dans cette section.</p>`}
- <div class="row"><button data-a="urg" data-v="">🚑 Urgences</button><button data-a="nonprevu">➕ Enfant non prévu</button><button data-a="pdf" data-v="remplie">🖨️ Feuille remplie</button><button data-a="pdf" data-v="vierge">🖨️ Feuille vierge</button></div>`};
+ <h2>Les enfants du jour</h2>${L.length?`<div class="kids">${L.map(carte).join('')}</div>`:`<p class="mut">Aucun enfant prévu ce jour dans cette section.</p>`}
+ <div class="row"><button data-a="urg" data-v="">🚑 Urgences</button><button data-a="nonprevu">➕ Enfant non prévu</button></div>
+ <details data-det="imp" ${detOuv.has('imp')?'open':''}><summary>Imprimer les feuilles</summary><div class="row"><button data-a="pdf" data-v="remplie">🖨️ Feuille remplie</button><button data-a="pdf" data-v="vierge">🖨️ Feuille vierge</button></div>${signe(f)?`<p class="par">Ont rempli aujourd’hui : ${esc(signe(f))}</p>`:''}</details>`};
 const ligne=(v,edit)=>`<li><span class="h">${h(v.h)||(v.t==='matin'?'Matin':'')}</span><span class="e">${emo(v.t,v)}</span><p>${esc(dit(v.t,v))}${v.int?' <b>🔒 équipe seulement</b>':''}${auteur(v)}</p>${edit?`<button data-a="modif" data-v="${esc(v.id)}" aria-label="Modifier ${esc(T[v.t].l)} ${h(v.h)}">Modifier</button>`:'<span></span>'}</li>`;
 const resume=(j)=>{const E=evs(j).filter(v=>!v.int&&T[v.t]),r=[],g=t=>E.filter(v=>v.t===t);
  if(j?.ar)r.push(['👋','Arrivé à '+h(j.ar)+(j.dep?', parti à '+h(j.dep):'')]);
@@ -424,7 +468,7 @@ const tauxJour=()=>{if(fermeLe(S.date))return vueFerme();const i=D(S.date).getDa
 const tuiles=()=>{if(S.date!==auj()||fermeLe(S.date))return fermeLe(S.date)?vueFerme():'';const e=encadrement(),n=SEC.flatMap(s=>liste(s[0])).filter(k=>etat(k)!=='abs').length,ko=e.manque||e.trop;
  return`<div class="tuiles"><button data-a="dir" data-v="enfants"><small>👶 Enfants présents</small><b>${e.P.length}</b><small>sur ${n} prévu${n>1?'s':''}</small></button><button class="${ko?'ko':e.P.length&&!e.rien?'bon':''}" data-a="dir" data-v="enc"><small>👥 Adultes présents</small><b>${e.P.length&&e.rien?'?':e.il}</b><small>${!e.P.length?'aucun enfant pour l’instant':e.manque?`🚨 il en manque ${e.manque}`:e.trop?`🚨 ${e.trop} enfant${e.trop>1?'s':''} de trop`:e.rien?`il en faut ${e.faut}, aucun badge`:`✓ il en faut ${e.faut}`}</small></button></div>`};
 const aFaire=(al='',na=0)=>{const B=S.date===auj()&&Object.values(badgesJ()).some(etatB)?lignesB().filter(retardB).length:0,n=aTrier().length,i=D(S.date).getDay(),t=PLAN&&plan&&!ferme(i)&&i>0&&i<6?trous(S.date):null,M=t?.n?manques(t,i).length:0,J=S.date===auj()?absL([mois(S.date)])&&suivi().filter(aDemander).length:0,
-  L=[...enAttente().map(x=>['bdg','🔑','Code perdu : '+x.n,'Donner un nouveau code']),vieuxG()&&['gm','📩','Les mails n’arrivent plus','À vérifier dans Lien Gmail'],n&&['msg','📩',pl(n,'message')+' de parents','À lire et valider'],B&&['bdg','👥',pl(B,'personne')+' sans badge','Prévues au planning, pas encore badgées'],M&&['plan','👥','Pas assez d’adultes au planning','À corriger dans le planning'],J&&['abs','📄',pl(J,'justificatif')+' à demander','Enfants malades'],...(DIRP?[(n=>n&&['rap','💉',pl(n,'rappel'),'Vaccins ou documents, à faire dans les 30 jours'])(rapProches().length),(n=>n&&['tp','🌡️','Température hors limite','Relevé de la cuisine aujourd’hui'])(tempsDe(auj()).filter(x=>!x.ok).length),(n=>n&&['enfants','📞',pl(n,'fiche')+' sans numéro d’urgence','À compléter dans la fiche'])(sansTel().length),dossEtat==='redonner'&&['rgpd','💾','Copie sur l’ordinateur','Le navigateur redemande votre accord'],!reg.medT&&['reg','🩺','Numéro du médecin de la crèche','À ajouter dans les réglages']]:[])].filter(Boolean);
+  L=[...enAttente().map(x=>['bdg','🔑','Code perdu : '+x.n,'Donner un nouveau code']),vieuxG()&&['gm','📩','Les mails n’arrivent plus','À vérifier dans Lien Gmail'],n&&['msg','📩',pl(n,'message')+' de parents','À lire et valider'],B&&['bdg','👥',pl(B,'personne')+' sans badge','Prévues au planning, pas encore badgées'],M&&['plan','👥','Pas assez d’adultes au planning','À corriger dans le planning'],J&&['abs','📄',pl(J,'justificatif')+' à demander','Enfants malades'],(n=>n&&['net','🧹',pl(n,'nettoyage')+' à faire','À finir avant la fermeture'])(resteN()),...(DIRP?[(n=>n&&['rap','💉',pl(n,'rappel'),'Vaccins ou documents, à faire dans les 30 jours'])(rapProches().length),(n=>n&&['tp','🌡️','Température hors limite','Relevé de la cuisine aujourd’hui'])(tempsDe(auj()).filter(x=>!x.ok).length),(n=>n&&['enfants','📞',pl(n,'fiche')+' sans numéro d’urgence','À compléter dans la fiche'])(sansTel().length),dossEtat==='redonner'&&['rgpd','💾','Copie sur l’ordinateur','Le navigateur redemande votre accord'],!reg.medT&&['reg','🩺','Numéro du médecin de la crèche','À ajouter dans les réglages']]:[])].filter(Boolean);
  const MX=4;return`<h2>À faire${na+L.length?` (${na+L.length})`:''}</h2>${al}${L.length?`<div class="faire">${(S.af?L:L.slice(0,MX)).map(x=>`<button data-a="dir" data-v="${x[0]}"><span class="ic">${x[1]}</span><span><b>${x[2]}</b><small>${x[3]}</small></span><span aria-hidden="true">›</span></button>`).join('')}</div>${L.length>MX?`<button data-a="afPlus">${S.af?'Voir moins':`Voir les ${L.length-MX} autres`}</button>`:''}`:na?'':'<p>✓ Rien en attente.</p>'}`};
 /* Sur téléphone : un seul jour à la fois */
 const planJour1=T0=>{const i=S.pj||Math.min(5,Math.max(1,D(S.date).getDay()||1)),t=T0[i-1][1],M=t.n?manques(t,i):[];if(!plan||!gens().length)return'';
@@ -842,10 +886,10 @@ const rendre=(force)=>{if(S.sec==='Direction'&&!dirOK){S.sec='Moussaillons';S.ki
  const foc=$('dlg').open?null:cle(document.activeElement);
  if(!force&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)&&$('vue').contains(document.activeElement)){attente=true;return}attente=false;
  document.body.dataset.s=S.sec;$('date').value=S.date;
- $('tabs').innerHTML=[...SEC,['Cuisine','🧑‍🍳','#d9d2e6'],...(peut?[['Direction','🧭']]:[])].filter(s=>LOC?.role==='cuisine'?s[0]==='Cuisine':LOC?.role==='equipe'?s[0]!=='Cuisine':true).map(s=>`<button data-a="sec" data-v="${s[0]}" style="--c:${s[2]||'#efcfc1'}" ${S.sec===s[0]?'aria-current="page"':''}><span>${s[1]}</span>${s[0]}${s[0]==='Direction'&&na?`<b class="pastille" role="img" aria-label="${na} alertes à voir">${na}</b>`:''}</button>`).join('');
- outils();$('titre').textContent=S.sec;$('mascotte').textContent=S.sec==='Direction'?'🧭':S.sec==='Cuisine'?'🧑‍🍳':SEC.find(s=>s[0]===S.sec)[1];const p=HS(S.sec)?null:liste();$('sous').textContent=long(S.date)+(p&&pret?', '+p.filter(k=>etat(k)==='pres').length+' présents sur '+p.filter(k=>etat(k)!=='abs').length:'');
+ $('tabs').innerHTML=[...SEC,['Nettoyage','🧹','#f0d2e0'],['Cuisine','🧑‍🍳','#d9d2e6'],...(peut?[['Direction','🧭']]:[])].filter(s=>LOC?.role==='cuisine'?s[0]==='Cuisine':LOC?.role==='equipe'?s[0]!=='Cuisine':true).map(s=>`<button data-a="sec" data-v="${s[0]}" style="--c:${s[2]||'#efcfc1'}" ${S.sec===s[0]?'aria-current="page"':''}><span>${s[1]}</span>${s[0]}${s[0]==='Direction'&&na?`<b class="pastille" role="img" aria-label="${na} alertes à voir">${na}</b>`:''}</button>`).join('');
+ outils();$('titre').textContent=S.sec;$('mascotte').textContent=S.sec==='Direction'?'🧭':S.sec==='Cuisine'?'🧑‍🍳':S.sec==='Nettoyage'?'🧹':SEC.find(s=>s[0]===S.sec)[1];const p=HS(S.sec)?null:liste();$('sous').textContent=long(S.date)+(S.sec==='Nettoyage'&&pret&&S.date===auj()?(T0=>', '+T0.filter(faitN).length+' faits sur '+T0.length)(tachesN()):'')+(p&&pret?', '+p.filter(k=>etat(k)==='pres').length+' présents sur '+p.filter(k=>etat(k)!=='abs').length:'');
  if(!pret)return;
- const v=$('vue');v.innerHTML=!kids.length&&!HS(S.sec)?'<h2>Aucun enfant enregistré</h2><p>Ajoutez les enfants dans Direction, puis Enfants.</p>':S.sec==='Direction'?vueDir():S.sec==='Cuisine'?vueFerme()+vueCuisine():S.kid?vueKid():vueFerme()+vueSection();
+ const v=$('vue');v.innerHTML=!kids.length&&!HS(S.sec)?'<h2>Aucun enfant enregistré</h2><p>Ajoutez les enfants dans Direction, puis Enfants.</p>':S.sec==='Direction'?vueDir():S.sec==='Cuisine'?vueFerme()+vueCuisine():S.sec==='Nettoyage'?vueFerme()+vueNet():S.kid?vueKid():vueFerme()+vueSection();
  /* L'espace des comptes garde ce qui est en cours de saisie quand le reste de l'écran se met à jour */
  if(S.sec==='Direction'&&S.dir==='cpt'&&LOC?.enLigne)v.append(LOC.comptes());
  for(const c of v.children)if(c!==v.firstElementChild)c.style.marginTop='18px';
@@ -920,10 +964,12 @@ const chercher=async id=>{S.hist=id;histo=null;rendre(true);if(!id)return;const 
 const aller=d=>{S.pj=null;depl=null;absC={};S.date=d;info('');abonner();rendre(true)};
 const ouvert=d=>[0,6].includes(D(d).getDay());
 const A={
- sec:v=>{if(v==='Direction'&&!dirOK)return garde(()=>A.sec('Direction'));S.sec=v;S.kid=null;try{localStorage.setItem('section',v)}catch{}rendre(true);scrollTo(0,0)},
+ sec:v=>{S.netEd=false;if(v==='Direction'&&!dirOK)return garde(()=>A.sec('Direction'));S.sec=v;S.kid=null;try{localStorage.setItem('section',v)}catch{}rendre(true);scrollTo(0,0)},
  jour:v=>{let d=S.date;do d=plus(d,+v);while(ouvert(d));aller(d)},auj:()=>aller(auj()),
  kid:v=>{S.kid=v;rendre(true);scrollTo(0,0);titre()},retour:()=>{const v=S.kid;S.kid=null;rendre(true);document.querySelector(`[data-a=kid][data-v="${CSS.escape(v)}"]`)?.focus()},voir:v=>{S.sec=kid(v).section;S.kid=v;rendre(true);scrollTo(0,0);titre()},
- dir:v=>{S.dir=v;if(v==='cpt')LOC.comptes(1);rendre(true)},
+ netFait:v=>{const t=tachesN().find(x=>x.k===v);if(!t)return;if(S.netEd)return netForm(t);faitN(t)?netVoir(t):avecQui(()=>{if(F?.m==='qui')fermer();return noterN([t])})},netRefaire:()=>{const t=F.t;fermer();avecQui(()=>{if(F?.m==='qui')fermer();return noterN([t])})},netAnnule:()=>{const t=F.t;fermer();return annulerN([t])},
+ netLits:()=>avecQui(()=>{if(F?.m==='qui')fermer();return noterN(tachesN().filter(t=>t.lit&&!faitN(t)))}),netEd:()=>S.netEd?(S.netEd=false,rendre(true)):garde(()=>{S.netEd=true;rendre(true)}),netAj:()=>netForm(null),netOk:()=>netOk(),netSup:()=>netOk(true),netPdf:()=>netPdf(),
+ dir:v=>{if(v==='net')return A.sec('Nettoyage');S.dir=v;if(v==='cpt')LOC.comptes(1);rendre(true)},
  sortir:()=>(LOC||DEMO).sortir(),okQui:()=>{const n=$('q_n').value.trim()||$('q_s')?.value;if(!n)return bloc('Choisissez un prénom ou écrivez le vôtre.','q_n');choisirQui(n)},
  arrive:v=>avecQui(()=>A.arrive2(v)),arrive2:async v=>{S.kid=v;patchJ(v,{ar:now(),arq:qui,abs:null}).catch(()=>{});rendre(true);scrollTo(0,0);form('matin')},
  absent:v=>avecQui(()=>A.absent2(v)),absent2:v=>patchJ(v,{abs:'Absent'}).then(()=>toast('Noté absent',()=>patchJ(v,{abs:null}))),
@@ -1074,7 +1120,7 @@ const lireExport=(x,la=[])=>{const id=v=>typeof v==='string'&&/^[\w-]{1,80}$/.te
  /* Un enfant déjà ici sous un autre numéro (saisi deux fois) est reconnu à son nom : ses journées rejoignent sa fiche */
  const cn=k=>cleA((k.prenom+' '+k.nom).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()),ici=new Set(la.map(k=>k.id)),par=new Map(la.map(k=>[cn(k),k.id])),E=L('enfants').filter(k=>id(k.id)&&se(k.section)&&typeof k.prenom==='string'&&typeof k.nom==='string').map(k=>({...k,vieux:k.id,id:ici.has(k.id)?k.id:par.get(cn(k))||k.id})),vers=new Map(E.map(k=>[k.vieux,k.id])),ne=o=>({...o,enfant:vers.get(o.enfant)||o.enfant}),R=[...E.map(k=>['enfants/'+k.id,sans(k),'enfant']),
   ...L('journees').filter(j=>jr(j.date)&&id(j.enfant)&&se(j.section)).map(ne).map(j=>[jp(j.date,j.enfant),j,'journée']),
-  ...L('equipes').filter(f=>jr(f.date)&&(se(f.section)||f.section==='Badges')).map(f=>[mois(f.date)+'/feuilles/'+f.date+'~'+f.section,f,'feuille']),
+  ...L('equipes').filter(f=>jr(f.date)&&(se(f.section)||f.section==='Badges'||f.section==='Nettoyage')).map(f=>[mois(f.date)+'/feuilles/'+f.date+'~'+f.section,f,'feuille']),
   ...L('menus').filter(m=>jr(m.date)).map(m=>['menus/'+m.date,m,'menu']),
   ...L('documents').filter(p=>id(p.id)&&id(p.enfant)&&['ord','pers','just'].includes(p.type)&&typeof p.nom==='string').map(ne).map(p=>['pieces/'+p.id,sans(p),'document'])];
  R.push(...L('suivi').filter(s=>id(s.id)&&['ev','arret','rap','reg'].includes(s.genre)).map(s=>['direction/'+s.id,sans(s.enfant?ne(s):s),'suivi']));if(Array.isArray(x.fermetures))R.push(['menus/fermetures',{L:x.fermetures},'réglages']);if(Array.isArray(x.cuisine?.eq))R.push(['menus/cuisine',{eq:x.cuisine.eq},'réglages']);
