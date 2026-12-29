@@ -1,5 +1,5 @@
 /* Garde les pages de l'application sur l'appareil, jamais les données des enfants. En ligne, la page vient toujours du site. */
-const C='poisson-5b23d98186',L=["./", "app.html", "icone.png", "pages.css?v=5b23d98186", "config.js?v=5b23d98186", "base.js?v=5b23d98186", "app.js?v=5b23d98186", "lib/autotable.js?v=5b23d98186", "lib/icones.js?v=5b23d98186", "lib/jspdf.js?v=5b23d98186", "lib/b700.woff2", "lib/n400.woff2", "lib/n700.woff2", "lib/n800.woff2"];
+const C='poisson-cacf12a027',L=["./", "app.html", "icone.png", "pages.css?v=cacf12a027", "config.js?v=cacf12a027", "base.js?v=cacf12a027", "app.js?v=cacf12a027", "lib/autotable.js?v=cacf12a027", "lib/icones.js?v=cacf12a027", "lib/jspdf.js?v=cacf12a027", "lib/b700.woff2", "lib/n400.woff2", "lib/n700.woff2", "lib/n800.woff2"];
 addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(L.map(u=>new Request(u,{cache:'reload'})))).then(()=>skipWaiting())));
 addEventListener('activate',e=>e.waitUntil(caches.keys().then(K=>Promise.all(K.filter(k=>k.startsWith('poisson-')&&k!==C).map(k=>caches.delete(k)))).then(()=>clients.claim())));
 addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin)return;
