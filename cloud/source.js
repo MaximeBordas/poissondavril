@@ -2,7 +2,7 @@
    La configuration (docs/config.js) est publique par nature : ce sont les règles cloud/firestore.rules qui protègent les données. */
 import {initializeApp,deleteApp} from 'firebase/app';
 import {initializeAuth,browserSessionPersistence,inMemoryPersistence,onAuthStateChanged,signInWithEmailAndPassword,signOut,reauthenticateWithCredential,EmailAuthProvider,createUserWithEmailAndPassword,updatePassword,connectAuthEmulator} from 'firebase/auth';
-import {initializeFirestore,doc as fdoc,collection as fcol,query,where,orderBy,limit,onSnapshot,getDocFromServer,getDocsFromServer,setDoc,updateDoc,addDoc,writeBatch,FieldPath,Bytes,serverTimestamp,connectFirestoreEmulator} from 'firebase/firestore';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,terminate,clearIndexedDbPersistence,waitForPendingWrites,getDocFromCache,doc as fdoc,collection as fcol,query,where,orderBy,limit,onSnapshot,getDocFromServer,getDocsFromServer,setDoc,updateDoc,addDoc,writeBatch,FieldPath,Bytes,serverTimestamp,connectFirestoreEmulator} from 'firebase/firestore';
 
 const $=i=>document.getElementById(i),CFG=window.FIREBASE,PAGE=document.documentElement.dataset.page;
 const VERSION=new URL(document.currentScript.src).search;
@@ -23,23 +23,38 @@ else if(!CFG){if(PAGE==='connexion'){$('f').hidden=true;$('aide').hidden=true;$(
 else demarrer();
 
 function demarrer(){
-const app=initializeApp(CFG),auth=initializeAuth(app,{persistence:browserSessionPersistence}),fs=initializeFirestore(app,{ignoreUndefinedProperties:true});
+/* Sans internet : l'équipe et la cuisine gardent les données du jour et leurs notes sur l'appareil. La direction, jamais : ses pages contiennent les arrêts, les mots de passe et les mails. */
+const GARDE=PAGE==='app'&&sessionStorage.getItem('garde')==='1';
+const app=initializeApp(CFG),auth=initializeAuth(app,{persistence:browserSessionPersistence}),fs=initializeFirestore(app,{ignoreUndefinedProperties:true,...(GARDE?{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})}:{})});
 const emu=a=>connectAuthEmulator(a,'http://127.0.0.1:9099',{disableWarnings:true});
 if(CFG.emulateur){emu(auth);connectFirestoreEmulator(fs,'127.0.0.1',8085)}
 const delai=(p,ms=10000)=>Promise.race([p,new Promise((_,non)=>setTimeout(()=>non({code:'unavailable'}),ms))]);
-const profil=async u=>{const r=fdoc(fs,'comptes',u.uid);let s=await delai(getDocFromServer(r));
+const lireG=()=>{try{return JSON.parse(localStorage.getItem('garde'))}catch{return null}},noterG=g=>{try{g?localStorage.setItem('garde',JSON.stringify(g)):localStorage.removeItem('garde')}catch{}};
+/* Efface de l'appareil les données gardées. Jamais tant qu'une autre page de l'application est ouverte : elle s'en sert. */
+if(GARDE)navigator.locks?.request('garde',{mode:'shared'},()=>new Promise(()=>{}));
+const vider=async()=>{const L=(await navigator.locks?.query())?.held;if(!L||L.filter(l=>l.name==='garde').length>(GARDE?1:0))return;await terminate(fs).catch(()=>{});await clearIndexedDbPersistence(fs).then(()=>noterG(null),()=>{})};
+const viteVider=()=>Promise.race([vider(),new Promise(f=>setTimeout(f,3000))]).catch(()=>{});
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const profil=async u=>{const r=fdoc(fs,'comptes',u.uid);let s;
+ try{if(GARDE&&!navigator.onLine)throw{code:'unavailable'};s=await delai(getDocFromServer(r),GARDE?6000:10000)}catch(e){if(!GARDE||e.code!=='unavailable')throw e;s=await getDocFromCache(r).catch(()=>{throw e})}
  if(!s.exists()&&u.email==='direction'+DOMAINE){await delai(setDoc(r,{nom:'Direction',role:'direction',partage:false,actif:true}));s=await delai(getDocFromServer(r))}
  const d=s.data();if(!d?.actif||d.role==='courrier')throw{dit:'Ce compte n’est pas actif. Demandez à la direction.'};return{...d,uid:u.uid}};
 let moi;
 const tracer=quoi=>addDoc(fcol(fs,'journal'),{quand:serverTimestamp(),qui:moi.nom,quoi}).catch(()=>{});
-const sortir=async()=>{await signOut(auth).catch(()=>{});location.replace('./')};
+const sortir=async()=>{await signOut(auth).catch(()=>{});sessionStorage.removeItem('garde');if(GARDE&&!lireG()?.reste)await viteVider();location.replace('./')};
 const verif=async m=>{try{await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,m));return true}catch(e){if(/invalid-credential|wrong-password|too-many|missing-password/.test(e.code))return false;throw e}};
 
 if(PAGE==='connexion'){
  afficheur($('mdp'));
- const stop=onAuthStateChanged(auth,async u=>{stop();if(u)try{await profil(u);location.replace('app.html')}catch{await signOut(auth)}});
+ const G0=lireG();if(G0?.reste)montrer('Des notes de '+G0.nom+' attendent encore de partir. Reconnectez « '+G0.nom+' » sur cet appareil, avec internet.');
+ const stop=onAuthStateChanged(auth,async u=>{stop();if(u)try{await profil(u);location.replace('app.html')}catch(e){if(!e.dit&&sessionStorage.getItem('garde')==='1')return location.replace('app.html');await signOut(auth)}
+  /* Navigateur fermé sans se déconnecter : ce qui restait est effacé dès que la page de connexion s'ouvre */
+  else if(G0&&!G0.reste&&!(await navigator.locks?.query())?.held.some(l=>l.name==='garde'))for(const b of await indexedDB.databases?.()||[])if(b.name.startsWith('firestore/'))indexedDB.deleteDatabase(b.name)});
  $('f').addEventListener('submit',async ev=>{ev.preventDefault();const b=$('f').querySelector('button:not(.voir)');if(b.disabled)return;b.disabled=true;montrer('');cacher($('mdp'),true);
-  try{const c=await signInWithEmailAndPassword(auth,adresse($('nom').value),$('mdp').value);moi=await profil(c.user);sessionStorage.setItem('arrivee',Date.now());await Promise.race([tracer('connexion'),new Promise(f=>setTimeout(f,2000))]);return location.replace('app.html')}
+  try{const c=await signInWithEmailAndPassword(auth,adresse($('nom').value),$('mdp').value);moi=await profil(c.user);sessionStorage.setItem('arrivee',Date.now());await Promise.race([tracer('connexion'),new Promise(f=>setTimeout(f,2000))]);
+   const g=lireG(),eq=moi.role!=='direction';if(g&&!g.reste&&g.uid!==(eq?moi.uid:''))await viteVider();
+   if(eq){sessionStorage.setItem('garde','1');if(!g?.reste)noterG({uid:moi.uid,nom:moi.nom})}else sessionStorage.removeItem('garde');
+   return location.replace('app.html')}
   catch(e){$('mdp').value='';montrer(dire(e));if(auth.currentUser)await signOut(auth).catch(()=>{})}b.disabled=false});
  return}
 
@@ -50,8 +65,21 @@ onAuthStateChanged(auth,async u=>{if(!u)return location.replace('./');if(ouvert)
  onSnapshot(fdoc(fs,'comptes',u.uid),s=>{if(!s.metadata.fromCache&&!s.data()?.actif)sortir()},()=>sortir());
  PAGE==='comptes'?comptes():application()});
 
+/* ---------- Internet coupé ---------- */
+let loin=false,attente=0,ancien=false,dire0=()=>{},minut;
+const hors=()=>loin||!navigator.onLine,reste=()=>attente>0||ancien;
+const etatR=()=>{if(GARDE){const g=lireG();if(!g?.reste||g.uid===moi.uid)noterG({uid:moi.uid,nom:moi.nom,...(reste()?{reste:1}:{})})}clearTimeout(minut);minut=setTimeout(()=>dire0({hors:hors(),reste:reste(),garde:GARDE}),hors()?2500:200)};
+/* Une note faite sans internet est rangée par Firestore et part au retour : on n'attend pas, et on ne dit pas qu'elle est perdue */
+const partir=b=>{const p=b.commit();attente++;etatR();let rendu=false,t;
+ p.catch(e=>{if(rendu)dire0({refus:true})}).finally(()=>{clearInterval(t);attente--;etatR()});
+ return Promise.race([p,new Promise(f=>{const t0=Date.now();t=setInterval(()=>{if(Date.now()-t0>(hors()?300:9000)){clearInterval(t);rendu=true;f()}},150)})])};
+
 /* ---------- Données ---------- */
 function application(){
+ addEventListener('online',etatR);addEventListener('offline',etatR);
+ onSnapshot(fdoc(fs,'comptes',moi.uid),{includeMetadataChanges:true},s=>{if(loin!==s.metadata.fromCache){loin=s.metadata.fromCache;etatR()}},()=>{});
+ if(GARDE){ancien=lireG()?.reste===1&&lireG().uid===moi.uid;waitForPendingWrites(fs).then(()=>{ancien=false;etatR()}).catch(()=>{})}
+ else addEventListener('beforeunload',e=>{if(attente&&hors())e.preventDefault()});
  const cuisine=moi.role==='cuisine';
  const garder=(s,...k)=>Object.fromEntries(k.filter(x=>x in s).map(x=>[x,s[x]]));
  /* Ce que la cuisine reçoit, et rien d'autre */
@@ -68,14 +96,20 @@ function application(){
  const snap=s=>({id:s.id,exists:s.exists(),data:()=>s.data(),metadata:s.metadata});
  const doc=p=>{const i=p.lastIndexOf('/'),r=fdoc(fs,chemin(p.slice(0,i)),p.slice(i+1)),non=interdit(p.slice(0,i)),D=double(p),R=D&&fdoc(fs,D[1]);
   const lire=async()=>non?{...vide,exists:false,data:()=>undefined}:snap(await delai(getDocFromServer(r)));
-  return{id:r.id,path:p,get:lire,
-   set:async d=>{const b=writeBatch(fs),m=p.startsWith('mois/')?{merge:true}:{};b.set(r,d,m);if(D)b.set(R,pourCuisine(D[0],d),m);await delai(b.commit())},
+  const api={id:r.id,path:p,get:lire,
+   set:async d=>{const b=writeBatch(fs),m=p.startsWith('mois/')?{merge:true}:{};b.set(r,d,m);if(D)b.set(R,pourCuisine(D[0],d),m);await partir(b)},
    update:async d=>{const b=writeBatch(fs),a=aplatir(d);if(!a.length)return;b.update(r,...a);if(D){const c=pourCuisine(D[0],d);if(Object.keys(c).length)b.set(R,c,{merge:true})}
-    try{await delai(b.commit())}catch(e){if(/not-found|permission-denied/.test(e.code)&&!(await lire()).exists)throw{code:'invalid_argument'};throw e}},
-   delete:async()=>{const b=writeBatch(fs);b.delete(r);if(D)b.delete(R);await delai(b.commit())},
-   onSnapshot:(n,err)=>{if(non){queueMicrotask(()=>n({...vide,exists:false,data:()=>undefined}));return()=>{}}return onSnapshot(r,s=>n(snap(s)),err)}}};
+    try{await partir(b)}catch(e){if(/not-found|permission-denied/.test(e.code)&&!(await lire()).exists)throw{code:'invalid_argument'};throw e}},
+   /* Sans internet, on ne peut pas demander si la fiche existe : connue de l'appareil, on la complète ; sinon on la crée en fusionnant, sans rien écraser */
+   poser:async(base,d)=>{const c=await getDocFromCache(r).catch(()=>null);
+    if(c?.exists())try{return await api.update(d)}catch(e){if(e.code!=='invalid_argument')throw e}
+    const v=plein({...base,...d}),b=writeBatch(fs);b.set(r,v,{merge:true});if(D)b.set(R,plein(pourCuisine(D[0],v)),{merge:true});await partir(b)},
+   delete:async()=>{const b=writeBatch(fs);b.delete(r);if(D)b.delete(R);await partir(b)},
+   onSnapshot:(n,err)=>{if(non){queueMicrotask(()=>n({...vide,exists:false,data:()=>undefined}));return()=>{}}return onSnapshot(r,{includeMetadataChanges:true},s=>n(snap(s)),err)}};return api};
+ /* Une liste vide {} dans une fusion effacerait ce qui est déjà noté */
+ const plein=o=>Object.fromEntries(Object.entries(o).filter(([,x])=>x!==undefined).map(([k,x])=>[k,objet(x)?plein(x):x]).filter(([,x])=>!(objet(x)&&!Object.keys(x).length)));
  const col=(c,W=[])=>{const q=()=>query(fcol(fs,chemin(c)),...W.map(w=>where(...w)));
-  return{where:(...w)=>col(c,[...W,w]),get:async()=>interdit(c)?vide:delai(getDocsFromServer(q()),30000),onSnapshot:(n,err)=>{if(interdit(c)){queueMicrotask(()=>n(vide));return()=>{}}return onSnapshot(q(),n,err)}}};
+  return{where:(...w)=>col(c,[...W,w]),get:async()=>interdit(c)?vide:delai(getDocsFromServer(q()),30000),onSnapshot:(n,err)=>{if(interdit(c)){queueMicrotask(()=>n(vide));return()=>{}}let c0;return onSnapshot(q(),{includeMetadataChanges:true},s=>{const c=s.metadata.fromCache;if(c0===c&&!s.docChanges().length)return;c0=c;n(s)},err)}}};
 
  /* ---------- Documents joints : découpés, car Firestore limite chaque fiche à 1 Mo ---------- */
  const TAILLE=9e5,TYPES=['application/pdf','image/jpeg','image/png','image/webp'];
@@ -83,7 +117,7 @@ function application(){
   const k=Math.min(1,2000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);return new Promise((ok,non)=>c.toBlob(b=>b?ok(b):non({code:'unsupported_type'}),'image/jpeg',.82))};
  /* « prives~… » : document que seule la direction peut lire */
  const lieu=id=>id.startsWith('prives~')?['prives',id.slice(7)]:['fichiers',id];
- const assets={upload:async(f,o)=>{let type=o?.type||f.type,b=f;if(!TYPES.includes(type))throw{code:'unsupported_type'};if(type!=='application/pdf'){b=await alleger(f);type='image/jpeg'}
+ const assets={upload:async(f,o)=>{if(hors())throw{code:'unavailable'};let type=o?.type||f.type,b=f;if(!TYPES.includes(type))throw{code:'unsupported_type'};if(type!=='application/pdf'){b=await alleger(f);type='image/jpeg'}
    const t=new Uint8Array(await b.arrayBuffer());if(type==='application/pdf'&&String.fromCharCode(...t.slice(0,5))!=='%PDF-')throw{code:'unsupported_type',message:'Ce n’est pas un PDF.'};
    const G=o?.prive?'prives':'fichiers',r=fdoc(fcol(fs,G)),n=Math.ceil(t.length/TAILLE);for(let i=0;i<n;i++)await delai(setDoc(fdoc(fs,G,r.id,'morceaux',String(i)),{o:Bytes.fromUint8Array(t.slice(i*TAILLE,(i+1)*TAILLE))}),60000);
    await delai(setDoc(r,{type,n,par:moi.nom}));return{id:(o?.prive?'prives~':'')+r.id}},
@@ -99,7 +133,7 @@ function application(){
  const lienGmail=async()=>{const id=CFG.lienGmail,v=await delai(getDocsFromServer(query(fcol(fs,'comptes'),where('role','==','courrier'))));
   await delai(setDoc(fdoc(fs,'comptes',id),{nom:'Lien Gmail',role:'courrier',partage:false,actif:true}));
   for(const d of v.docs)if(d.id!==id&&d.data().actif)await delai(updateDoc(d.ref,{actif:false}));tracer('lien Gmail accepté')};
- window.LOCAL={partager,lienGmail:moi.role==='direction'&&CFG.lienGmail?lienGmail:null,nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:t=>tracer(t||'données exportées'),url,comptes:moi.role==='direction'?panneau:null};
+ window.LOCAL={surReseau:f=>{dire0=f;etatR()},reste,partager,lienGmail:moi.role==='direction'&&CFG.lienGmail?lienGmail:null,nom:moi.nom,role:moi.role,partage:moi.partage,enLigne:true,frais:Date.now()-(+sessionStorage.getItem('arrivee')||0)<20000,verif,sortir,trace:t=>tracer(t||'données exportées'),url,comptes:moi.role==='direction'?panneau:null};
  const ns={db:{doc,collection:col},user:{canEdit:async()=>moi.role==='direction',isOwner:async()=>moi.role==='direction'},assets:cuisine?null:assets,
   downloads:{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}};
  window.claude={use:async n=>ns[n]||null};
