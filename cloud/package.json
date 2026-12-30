@@ -1,7 +1,7 @@
 {
   "name": "poisson-avril-en-ligne",
   "private": true,
-  "scripts": { "build": "esbuild source.js --bundle --minify --format=iife --target=es2022 --legal-comments=none --outfile=base.js && python3 generer.py" },
+  "scripts": { "build": "esbuild source.js --bundle --minify --format=iife --target=chrome80 --legal-comments=none --outfile=base.js && python3 generer.py" },
   "dependencies": { "firebase": "^13.5.1" },
   "devDependencies": { "esbuild": "^0.28.2" }
 }

@@ -1,5 +1,6 @@
 /* Relie l'application à Firebase (comptes et données en ligne). Même contrat que web/local.js.
    La configuration (docs/config.js) est publique par nature : ce sont les règles cloud/firestore.rules qui protègent les données. */
+import './vieux.js';
 import {initializeApp,deleteApp} from 'firebase/app';
 import {initializeAuth,browserSessionPersistence,inMemoryPersistence,onAuthStateChanged,signInWithEmailAndPassword,signOut,reauthenticateWithCredential,EmailAuthProvider,createUserWithEmailAndPassword,updatePassword,connectAuthEmulator} from 'firebase/auth';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,terminate,clearIndexedDbPersistence,waitForPendingWrites,getDocFromCache,doc as fdoc,collection as fcol,query,where,orderBy,limit,onSnapshot,getDocFromServer,getDocsFromServer,setDoc,updateDoc,addDoc,writeBatch,FieldPath,Bytes,serverTimestamp,connectFirestoreEmulator} from 'firebase/firestore';

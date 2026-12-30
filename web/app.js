@@ -323,7 +323,7 @@ const jourN=(p,d)=>ecrire(mois(d)+'/feuilles/'+d+'~Nettoyage',{date:d,section:'N
 const noterN=async L=>{if(!L.length)return;const d=auj(),t=now(),p=qui,av=Object.fromEntries(L.map(x=>{const v=netD[x.k];return[x.k,v?.d?{d:v.d,h:v.h,p:v.p}:null]}));
  await jourN(Object.fromEntries(L.map(x=>[x.k+'~'+t.replace(':',''),{n:x.n,h:t,p}])),d);await ecrire(NETP,{section:'Nettoyage'},{L:Object.fromEntries(L.map(x=>[x.k,{d,h:t,p,av:av[x.k]}]))});
  toast(L.length>1?L.length+' lits notés faits':x1(L[0].n)+' : fait',()=>annulerN(L))},x1=s=>s[0].toUpperCase()+s.slice(1);
-const annulerN=async L=>{const G={},P={};for(const t of L){const x=netD[t.k];if(!x?.d)continue;(G[x.d]??={})[t.k+'~'+x.h.replace(':','')]=null;P[t.k]=x.av?{...x.av,av:null}:{d:null,h:null,p:null,av:null}}
+const annulerN=async L=>{const G={},P={};for(const t of L){const x=netD[t.k];if(!x?.d)continue;(G[x.d]=G[x.d]??{})[t.k+'~'+x.h.replace(':','')]=null;P[t.k]=x.av?{...x.av,av:null}:{d:null,h:null,p:null,av:null}}
  if(!Object.keys(P).length)return;for(const d in G)await jourN(G[d],d);await ecrire(NETP,{section:'Nettoyage'},{L:P});toast('Note annulée')};
 const netVoir=t=>{const x=faitN(t);F={m:'net',t};ouvrir('🧹 '+t.n,`<p><b>✓ Fait ${esc(quandN(x))}.</b></p><p class="mut">${FQ[t.f]}</p>`,'<button data-a="netAnnule">C’était une erreur</button><button class="main" data-a="netRefaire">Refait maintenant</button>')};
 const tuileN=(t,M={})=>{const x=faitN(t),v=netD[t.k],p=M[uniteN(t)],quand=p&&(t.f==='jour'||p.i===D(auj()).getDay()?p.ret?'En retard, aujourd’hui':'Aujourd’hui':x1(JOURN[p.i]));return`<button class="net${x?' fait':''}" data-a="netFait" data-v="${esc(t.k)}"><span class="ck" aria-hidden="true">${S.netEd?'✏️':x?'✓':''}</span><span><b>${esc(t.n)}</b><small>${S.netEd===true?FQ[t.f]:x&&!S.netEd?'Fait '+esc(quandN(x)):p?`<span class="pour">${esc(p.n)}</span> ${quand}`:(t.f==='jour'?'À faire aujourd’hui':t.f==='mois'?'À faire ce mois-ci':'À faire cette semaine')+(v?.d&&t.f!=='jour'?', dernier '+esc(D(v.d).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})):'')}</small></span></button>`};
@@ -599,7 +599,7 @@ const bouger=async(de,vers)=>{depl=null;const [c1,i1]=de.split('~'),[c2,i2]=vers
  document.addEventListener('pointerup',e=>{if(!g)return;const {v,o}=g,z=o&&cible(e);fin();if(!o)return;const stop=k=>{k.stopPropagation();k.preventDefault()};addEventListener('click',stop,{capture:true,once:true});setTimeout(()=>removeEventListener('click',stop,true),0);if(z)bouger(v,z.dataset.v).catch(()=>{})});
  document.addEventListener('pointercancel',fin)}
 /* Remplit des cases vides en une fois, avec retour en arrière */
-const remplir=async(N,l,mot)=>{const P={},U={};for(const [c,nom,i,x] of N){(P[c]??={nom,j:{}}).j[i]={...VIDE,...x};(U[c]??={nom,j:{}}).j[i]={...VIDE,...caseP(c,i)}}await poserPlan(P,l);toast(mot,()=>poserPlan(U,l).catch(()=>{}))};
+const remplir=async(N,l,mot)=>{const P={},U={};for(const [c,nom,i,x] of N){(P[c]=P[c]??{nom,j:{}}).j[i]={...VIDE,...x};(U[c]=U[c]??{nom,j:{}}).j[i]={...VIDE,...caseP(c,i)}}await poserPlan(P,l);toast(mot,()=>poserPlan(U,l).catch(()=>{}))};
 /* Ne remplit que les cases vides ; congés, formations et absences ne sont pas repris */
 const copiePlan=async()=>{if(F?.m==='plus')fermer();const l=planSem,s=await db.doc(planP(plus(l,-7))).get(),av=s.exists?s.data().p||{}:{},N=[];if(planSem!==l||!plan)return;
  for(const [c,p] of Object.entries(av))for(const i of SEM5){const x=p.j?.[i];if(!fiche(c).off&&x&&(x.s||x.o==='Repos')&&!caseP(c,i)&&!ferme(i))N.push([c,p.nom,i,{...x,q:null}])}
@@ -1178,8 +1178,8 @@ const A={
  val:(v,b)=>{F.v[b.dataset.k]=+v;$('f_'+b.dataset.k).value=String(v).replace('.',',')},
  pas:(v,b)=>{const f=T[F.t].f.find(f=>f.k===b.dataset.k),c=F.v[f.k],n=c==null?(f.d??f.s):Math.max(0,Math.round((c+v*f.s)*10)/10);F.v[f.k]=n;$('f_'+f.k).value=String(n).replace('.',',')},
  coche:(v,b)=>{if(F.g[v])delete F.g[v];else F.g[v]={};b.setAttribute('aria-pressed',!!F.g[v]);b.innerHTML=(F.g[v]?'✓ ':'')+nom(kid(v),1)},
- cel:(v,b)=>{const c=colonnes(F.t)[b.dataset.i],g=F.g[v]??={};F.mod[v]=1;if(c.t==='tog')g[c.k]=!g[c.k];else{const i=c.o.findIndex(o=>o[0]===g[c.k]);g[c.k]=c.o[i+1]?.[0]}maj(b,c,g[c.k])},
- tout:()=>{for(const id of F.l){const g=F.g[id]??={};for(const c of colonnes(F.t))if(g[c.k]==null){g[c.k]=3;F.mod[id]=1}}$('db').querySelectorAll('[data-a=cel]').forEach(b=>{const c=colonnes(F.t)[b.dataset.i];maj(b,c,F.g[b.dataset.v][c.k])})},
+ cel:(v,b)=>{const c=colonnes(F.t)[b.dataset.i],g=F.g[v]=F.g[v]??{};F.mod[v]=1;if(c.t==='tog')g[c.k]=!g[c.k];else{const i=c.o.findIndex(o=>o[0]===g[c.k]);g[c.k]=c.o[i+1]?.[0]}maj(b,c,g[c.k])},
+ tout:()=>{for(const id of F.l){const g=F.g[id]=F.g[id]??{};for(const c of colonnes(F.t))if(g[c.k]==null){g[c.k]=3;F.mod[id]=1}}$('db').querySelectorAll('[data-a=cel]').forEach(b=>{const c=colonnes(F.t)[b.dataset.i];maj(b,c,F.g[b.dataset.v][c.k])})},
  coucher:v=>poser(v,uid(),{t:'sieste',h:now()}).then(()=>F&&montrer()),
  lever:(v,b)=>poser(v,b.dataset.i,{...jours[v].ev[b.dataset.i],f:now()}).then(()=>F&&montrer()),
  coucherTous:()=>dodo(false),leverTous:()=>dodo(true),

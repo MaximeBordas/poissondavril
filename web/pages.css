@@ -1,5 +1,7 @@
 @font-face{font-family:Nunito;font-weight:400 600;src:url(lib/n400.woff2)}@font-face{font-family:Nunito;font-weight:700 800;src:url(lib/n700.woff2)}@font-face{font-family:"Baloo 2";src:url(lib/b700.woff2)}
-:root{color-scheme:light dark;--bg:light-dark(#fafaf6,#1c262b);--ink:light-dark(#2f3f47,#edf0ea);--mut:light-dark(#566469,#b4c0c2);--card:light-dark(#fff,#253239);--line:light-dark(#dbe1dc,#3b4a51);--bord:light-dark(#74868c,#8b9da3);--sel:light-dark(#3d6b70,#b5d6d3);--onsel:light-dark(#fff,#1c2b2e);--red:light-dark(#a13a3f,#f0aaa6);--redbg:light-dark(#f8eae6,#4a2e30);--foc:light-dark(#2f5f9e,#f1e0ad)}
+/* Pas de light-dark() : les navigateurs d'avant 2024 (tablettes Huawei) l'ignorent et tout devient blanc */
+:root{color-scheme:light dark;--bg:#fafaf6;--ink:#2f3f47;--mut:#566469;--card:#fff;--line:#dbe1dc;--bord:#74868c;--sel:#3d6b70;--onsel:#fff;--red:#a13a3f;--redbg:#f8eae6;--foc:#2f5f9e}
+@media(prefers-color-scheme:dark){:root{--bg:#1c262b;--ink:#edf0ea;--mut:#b4c0c2;--card:#253239;--line:#3b4a51;--bord:#8b9da3;--sel:#b5d6d3;--onsel:#1c2b2e;--red:#f0aaa6;--redbg:#4a2e30;--foc:#f1e0ad}}
 *{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Nunito,system-ui,sans-serif}
 main{max-width:760px;margin:auto;padding:24px 16px 80px}main.p{max-width:460px}
 h1,h2{font-family:"Baloo 2",Nunito,sans-serif;line-height:1.1;margin:0}h1{font-size:34px}h2{font-size:24px;margin-top:36px}h1+*,h2+*{margin-top:12px}
