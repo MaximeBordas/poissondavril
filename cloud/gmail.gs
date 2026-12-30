@@ -1,6 +1,7 @@
 /* Poisson d'Avril : dépose dans l'application les nouveaux mails qui parlent d'une absence ou d'un document.
    Programme Google Apps Script, installé dans le compte Gmail de la crèche : lancer « installer » une seule fois.
    Ce programme lit les mails. Il n'en envoie pas, n'en modifie pas et n'en supprime pas.
+   Il prépare aussi, en brouillon, le mail des heures de l'équipe que la direction a validées. C'est la direction qui l'envoie.
    Il fabrique lui-même son mot de passe et le garde dans les réglages privés de ce compte Google.
    Tant que la direction n'a pas touché « Accepter le lien » dans l'application, il ne peut rien y déposer. */
 const SITE = 'https://creche-poissondavril.web.app/config.js', PROJET = 'poissonavril';
@@ -17,8 +18,10 @@ function installer() {
   if (!m.getProperty('depuis')) m.setProperty('depuis', String(Date.now() - 30 * 864e5));
   ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('relever').timeBased().everyMinutes(10).create();
+  ScriptApp.newTrigger('brouillons').timeBased().everyMinutes(5).create();
   console.log('Installé. Numéro à accepter dans l’application : ' + m.getProperty('numero'));
   relever();
+  brouillons();
 }
 
 function arreter() {
@@ -85,6 +88,53 @@ function relever() {
   } finally {
     verrou.releaseLock();
   }
+}
+
+/* Heures de l'équipe : un brouillon par semaine validée, avec le document. Aucun envoi ici. */
+function brouillons() {
+  const t = Utilities.formatDate(new Date(), 'Europe/Paris', 'HH');
+  if (t < '07' || t > '21') return;
+  const verrou = LockService.getScriptLock();
+  if (!verrou.tryLock(1000)) return;
+  try {
+    const jeton = connexion(), base = 'https://firestore.googleapis.com/v1/projects/' + PROJET + '/databases/(default)/documents/envois', H = { Authorization: 'Bearer ' + jeton };
+    const r = UrlFetchApp.fetch(base + '?pageSize=100', { headers: H, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) return console.log('Heures : lecture refusée (' + r.getResponseCode() + ').');
+    for (const d of JSON.parse(r.getContentText()).documents || []) {
+      const x = Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, v.stringValue || ''])), id = d.name.split('/').pop();
+      let n = null;
+      try {
+        if (x.etat === 'a-preparer' && x.pdf) n = preparer(x);
+        else if (x.etat === 'pret' && parti(x.fil)) n = { etat: 'envoye', pdf: '' };
+      } catch (e) { console.log('Heures, ' + id + ' : ' + e.message) }
+      if (!n) continue;
+      /* Si la direction a modifié la fiche entre-temps, on recommence au prochain passage */
+      const q = Object.keys(n).map(k => 'updateMask.fieldPaths=' + k).join('&') + '&currentDocument.updateTime=' + encodeURIComponent(d.updateTime);
+      const e = UrlFetchApp.fetch(base + '/' + encodeURIComponent(id) + '?' + q, { method: 'patch', contentType: 'application/json', headers: H, payload: JSON.stringify({ fields: champs(n) }), muteHttpExceptions: true }).getResponseCode();
+      console.log('Heures, ' + id + ' : ' + n.etat + ' (' + e + ').');
+    }
+  } finally {
+    verrou.releaseLock();
+  }
+}
+function preparer(x) {
+  const ligne = s => String(s).replace(/[\r\n]+/g, ' ').trim(), b64 = s => Utilities.base64Encode(s, Utilities.Charset.UTF_8), plis = s => s.replace(/.{76}/g, '$&\r\n'), sep = 'sep' + Utilities.getUuid();
+  const titre = ligne(x.objet).split(/(?<=\s)/).reduce((L, m) => { (L[L.length - 1] + m).length > 30 ? L.push(m) : L[L.length - 1] += m; return L }, ['']).filter(Boolean).map(m => '=?UTF-8?B?' + b64(m) + '?=').join('\r\n ');
+  const nom = ligne(x.nom).replace(/["\\]/g, '');
+  const mail = ['To: ' + ligne(x.a), 'Subject: ' + titre, 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="' + sep + '"', '',
+    '--' + sep, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', plis(b64(x.texte)),
+    '--' + sep, 'Content-Type: application/pdf; name="' + nom + '"', 'Content-Disposition: attachment; filename="' + nom + '"', 'Content-Transfer-Encoding: base64', '', plis(x.pdf),
+    '--' + sep + '--', ''].join('\r\n');
+  const corps = { message: { raw: Utilities.base64EncodeWebSafe(mail) } };
+  let b = null;
+  /* Heures corrigées : le même brouillon est remplacé, s'il existe encore */
+  if (x.brouillon) try { b = Gmail.Users.Drafts.update(corps, 'me', x.brouillon) } catch (e) { b = null }
+  b = b || Gmail.Users.Drafts.create(corps, 'me');
+  return { etat: 'pret', brouillon: b.id, fil: b.message.threadId, lien: 'https://mail.google.com/mail/?authuser=' + Session.getEffectiveUser().getEmail() + '#drafts?compose=' + b.message.id };
+}
+function parti(fil) {
+  if (!fil) return false;
+  try { return (Gmail.Users.Threads.get('me', fil, { format: 'minimal' }).messages || []).some(m => (m.labelIds || []).includes('SENT')) } catch (e) { return false }
 }
 
 function deposer(x, id, moi, jeton) {

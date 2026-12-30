@@ -56,6 +56,13 @@ service cloud.firestore {
       allow create: if direction() || (role(['courrier']) && request.resource.data.etat == 'nouveau'
         && request.resource.data.keys().hasOnly(['qui', 'de', 'objet', 'texte', 'recu', 'lien', 'pj', 'etat']));
     }
+    // Heures de l'équipe validées : le compte « courrier » lit le document et note seulement où en est le brouillon
+    match /envois/{id} {
+      allow read, write: if direction();
+      allow get, list: if role(['courrier']);
+      allow update: if role(['courrier']) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['etat', 'brouillon', 'fil', 'lien', 'pdf'])
+        && request.resource.data.etat in ['pret', 'envoye'];
+    }
     match /courrier/{id} { allow read: if direction(); allow create, update: if id == 'etat' && role(['courrier']); }
     match /menus/{jour} {
       allow read: if tous();
